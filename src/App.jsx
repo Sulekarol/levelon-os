@@ -4,6 +4,7 @@ import {
   Calculator,
   Kanban,
   Users,
+  ShieldCheck,
   Plus,
   Trash2,
   ArrowRight,
@@ -24,14 +25,16 @@ import {
 import { loadData, saveData, subscribeToData } from './storage';
 import { supabase, isSupabaseConfigured } from './supabaseClient';
 
-// === ROLE DLA 3 UŻYTKOWNIKÓW (podmień na swoje adresy z Supabase Auth) ===
-const OWNER_EMAILS = ['karol@levelon.pl'];
-const PARTNER_EMAILS = ['wspolnik@levelon.pl'];
-
 const STORAGE_KEYS = {
   orders: 'levelon_orders',
   clients: 'levelon_clients',
   tasks: 'levelon_tasks',
+};
+
+const ROLE_LABELS = {
+  owner: 'Właściciel',
+  partner: 'Wspólnik (produkcja stopni)',
+  viewer: 'Podgląd',
 };
 
 const STAGES = [
@@ -164,6 +167,16 @@ export default function App() {
   const [authError, setAuthError] = useState('');
   const [authSubmitting, setAuthSubmitting] = useState(false);
 
+  const [userRole, setUserRole] = useState(isSupabaseConfigured ? 'viewer' : 'owner');
+  const [roleLoading, setRoleLoading] = useState(false);
+  const [rolesList, setRolesList] = useState([]);
+  const [rolesMessage, setRolesMessage] = useState('');
+  const [newRoleForm, setNewRoleForm] = useState({
+    email: '',
+    displayName: '',
+    role: 'partner',
+  });
+
   const [tab, setTab] = useState('dashboard');
   const [workshopFilter, setWorkshopFilter] = useState('all');
   const [loading, setLoading] = useState(true);
@@ -202,10 +215,8 @@ export default function App() {
   });
   const [copiedQuote, setCopiedQuote] = useState(false);
 
-  const userEmail = (session?.user?.email || '').toLowerCase();
-  const isOwner =
-    !isSupabaseConfigured || OWNER_EMAILS.map((e) => e.toLowerCase()).includes(userEmail);
-  const isPartner = PARTNER_EMAILS.map((e) => e.toLowerCase()).includes(userEmail);
+  const isOwner = userRole === 'owner';
+  const isPartner = userRole === 'partner';
   const canEditWorkshop = isOwner || isPartner;
   const canManageDecisions = isOwner;
 
@@ -228,6 +239,46 @@ export default function App() {
 
     return () => subscription.unsubscribe();
   }, []);
+
+  const fetchRoles = async (currentEmail) => {
+    if (!isSupabaseConfigured || !supabase || !currentEmail) return;
+
+    setRoleLoading(true);
+    const normalized = currentEmail.toLowerCase();
+
+    const { data, error } = await supabase
+      .from('user_roles')
+      .select('id, email, role, display_name')
+      .order('created_at', { ascending: true });
+
+    if (error) {
+      const { data: ownRow } = await supabase
+        .from('user_roles')
+        .select('id, email, role, display_name')
+        .eq('email', normalized)
+        .maybeSingle();
+
+      setUserRole(ownRow?.role || 'viewer');
+      setRolesList(ownRow ? [ownRow] : []);
+      setRoleLoading(false);
+      return;
+    }
+
+    const list = data || [];
+    setRolesList(list);
+    const found = list.find((r) => (r.email || '').toLowerCase() === normalized);
+    setUserRole(found?.role || 'viewer');
+    setRoleLoading(false);
+  };
+
+  useEffect(() => {
+    if (!isSupabaseConfigured || !supabase || !session?.user?.email) {
+      setUserRole(isSupabaseConfigured ? 'viewer' : 'owner');
+      setRolesList([]);
+      return;
+    }
+    fetchRoles(session.user.email);
+  }, [session]);
 
   useEffect(() => {
     if (isSupabaseConfigured && !session) return;
@@ -284,6 +335,73 @@ export default function App() {
     if (!supabase) return;
     await supabase.auth.signOut();
     setSession(null);
+    setUserRole('viewer');
+    setTab('dashboard');
+  };
+
+  const handleSaveRole = async (e) => {
+    e.preventDefault();
+    if (!isOwner || !supabase) return;
+    const cleanEmail = newRoleForm.email.trim().toLowerCase();
+    if (!cleanEmail) return;
+
+    setRolesMessage('');
+    const { error } = await supabase.from('user_roles').upsert(
+      {
+        email: cleanEmail,
+        display_name: newRoleForm.displayName.trim() || null,
+        role: newRoleForm.role,
+      },
+      { onConflict: 'email' }
+    );
+
+    if (error) {
+      setRolesMessage(`Błąd: ${error.message}`);
+      return;
+    }
+
+    setNewRoleForm({ email: '', displayName: '', role: 'partner' });
+    setRolesMessage('Zapisano rolę w Supabase.');
+    await fetchRoles(session.user.email);
+  };
+
+  const handleUpdateRole = async (rowEmail, nextRole) => {
+    if (!isOwner || !supabase) return;
+    setRolesMessage('');
+    const { error } = await supabase
+      .from('user_roles')
+      .update({ role: nextRole })
+      .eq('email', rowEmail.toLowerCase());
+
+    if (error) {
+      setRolesMessage(`Błąd: ${error.message}`);
+      return;
+    }
+
+    setRolesMessage('Zaktualizowano uprawnienia.');
+    await fetchRoles(session.user.email);
+  };
+
+  const handleDeleteRole = async (rowEmail) => {
+    if (!isOwner || !supabase) return;
+    if (rowEmail.toLowerCase() === (session?.user?.email || '').toLowerCase()) {
+      setRolesMessage('Nie możesz usunąć własnego konta właściciela.');
+      return;
+    }
+
+    setRolesMessage('');
+    const { error } = await supabase
+      .from('user_roles')
+      .delete()
+      .eq('email', rowEmail.toLowerCase());
+
+    if (error) {
+      setRolesMessage(`Błąd: ${error.message}`);
+      return;
+    }
+
+    setRolesMessage('Usunięto wpis z tabeli ról.');
+    await fetchRoles(session.user.email);
   };
 
   const persistOrders = async (next) => {
@@ -614,6 +732,7 @@ export default function App() {
               { id: 'calculator', label: 'Kalkulator', icon: Calculator },
               { id: 'kanban', label: 'Zlecenia', icon: Kanban },
               { id: 'clients', label: 'Klienci', icon: Users },
+              ...(isOwner ? [{ id: 'roles', label: 'Użytkownicy', icon: ShieldCheck }] : []),
             ].map((item) => {
               const Icon = item.icon;
               const active = tab === item.id;
@@ -669,7 +788,7 @@ export default function App() {
                 {session.user.email}
               </p>
               <p className="text-[10px] text-amber-400/90">
-                Rola: {isOwner ? 'Właściciel' : isPartner ? 'Wspólnik' : 'Podgląd'}
+                {roleLoading ? 'Ładowanie roli...' : `Rola: ${ROLE_LABELS[userRole] || 'Podgląd'}`}
               </p>
               <button
                 onClick={handleLogout}
@@ -742,7 +861,7 @@ export default function App() {
                     <span className="text-xs text-zinc-400">
                       Rola:{' '}
                       <strong className="text-amber-400">
-                        {isOwner ? 'Właściciel' : isPartner ? 'Wspólnik' : 'Podgląd'}
+                        {ROLE_LABELS[userRole] || 'Podgląd'}
                       </strong>
                     </span>
                   </div>
@@ -1499,6 +1618,103 @@ export default function App() {
                           <td className="px-4 py-3 text-amber-400">{client.phone || '—'}</td>
                           <td className="px-4 py-3 text-zinc-300">{client.city || '—'}</td>
                           <td className="px-4 py-3 text-zinc-400">{client.notes || '—'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            {tab === 'roles' && isOwner && (
+              <div className="space-y-6">
+                <div>
+                  <h2 className="text-2xl font-bold tracking-tight">Użytkownicy i role</h2>
+                  <p className="text-sm text-zinc-400">
+                    Zarządzanie uprawnieniami w tabeli <code className="text-zinc-200">user_roles</code>{' '}
+                    bez ponownego wdrażania na Vercel.
+                  </p>
+                </div>
+
+                <form
+                  onSubmit={handleSaveRole}
+                  className="bg-zinc-900 border border-zinc-800 rounded-xl p-4 grid grid-cols-1 sm:grid-cols-4 gap-2"
+                >
+                  <input
+                    type="email"
+                    required
+                    placeholder="Adres e-mail (jak w Auth)"
+                    value={newRoleForm.email}
+                    onChange={(e) => setNewRoleForm({ ...newRoleForm, email: e.target.value })}
+                    className="bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-sm"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Nazwa (np. Wspólnik)"
+                    value={newRoleForm.displayName}
+                    onChange={(e) =>
+                      setNewRoleForm({ ...newRoleForm, displayName: e.target.value })
+                    }
+                    className="bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-sm"
+                  />
+                  <select
+                    value={newRoleForm.role}
+                    onChange={(e) => setNewRoleForm({ ...newRoleForm, role: e.target.value })}
+                    className="bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-sm"
+                  >
+                    <option value="owner">owner (Właściciel)</option>
+                    <option value="partner">partner (Wspólnik)</option>
+                    <option value="viewer">viewer (Podgląd)</option>
+                  </select>
+                  <button
+                    type="submit"
+                    className="bg-amber-600 hover:bg-amber-500 text-zinc-950 font-semibold rounded-lg px-4 py-2 text-sm flex items-center justify-center gap-1"
+                  >
+                    <Plus className="w-4 h-4" /> Zapisz rolę
+                  </button>
+                </form>
+
+                {rolesMessage && (
+                  <p className="text-xs text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-lg px-3 py-2">
+                    {rolesMessage}
+                  </p>
+                )}
+
+                <div className="bg-zinc-900 border border-zinc-800 rounded-xl overflow-x-auto">
+                  <table className="w-full text-sm text-left">
+                    <thead className="bg-zinc-950/60 text-zinc-400 text-xs uppercase border-b border-zinc-800">
+                      <tr>
+                        <th className="px-4 py-3">E-mail</th>
+                        <th className="px-4 py-3">Nazwa</th>
+                        <th className="px-4 py-3">Rola</th>
+                        <th className="px-4 py-3 text-right">Akcje</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-zinc-800/80">
+                      {rolesList.map((row) => (
+                        <tr key={row.id || row.email} className="hover:bg-zinc-800/30">
+                          <td className="px-4 py-3 font-medium text-zinc-100">{row.email}</td>
+                          <td className="px-4 py-3 text-zinc-400">{row.display_name || '—'}</td>
+                          <td className="px-4 py-3">
+                            <select
+                              value={row.role}
+                              onChange={(e) => handleUpdateRole(row.email, e.target.value)}
+                              className="bg-zinc-950 border border-zinc-700 rounded-lg px-2.5 py-1 text-xs text-amber-300"
+                            >
+                              <option value="owner">owner</option>
+                              <option value="partner">partner</option>
+                              <option value="viewer">viewer</option>
+                            </select>
+                          </td>
+                          <td className="px-4 py-3 text-right">
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteRole(row.email)}
+                              className="text-zinc-500 hover:text-red-400 transition"
+                            >
+                              <Trash2 className="w-4 h-4 inline" />
+                            </button>
+                          </td>
                         </tr>
                       ))}
                     </tbody>
