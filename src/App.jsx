@@ -1,576 +1,649 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import {
-  LayoutDashboard,
-  Calculator,
-  Kanban,
-  Users,
-  ShieldCheck,
-  Plus,
-  Trash2,
-  ArrowRight,
-  ArrowLeft,
-  CheckCircle2,
-  Circle,
-  Copy,
-  Check,
-  Search,
-  Cloud,
-  CloudOff,
-  Loader2,
-  Hammer,
-  TrendingUp,
-  LogOut,
-  Lock,
-} from 'lucide-react';
-import { loadData, saveData, subscribeToData } from './storage';
+import React, { useCallback, useEffect, useState } from 'react';
 import { supabase, isSupabaseConfigured } from './supabaseClient';
+import { ROLE_LABELS, ROLES, canAccessAdminSettings } from './lib/permissions';
+import {
+  KlienciView,
+  PulpitView,
+  RealizacjeView,
+  UzytkownicyUstawieniaView,
+} from './components/MainViews';
+import { RealizacjaDrawer } from './components/RealizacjaDrawer';
 
-const STORAGE_KEYS = {
-  orders: 'levelon_orders',
-  clients: 'levelon_clients',
-  tasks: 'levelon_tasks',
+const DEFAULT_PIPELINES = {
+  stal: [
+    { label: 'do ustalenia', sort_order: 1 },
+    { label: 'materiał', sort_order: 2 },
+    { label: 'cięcie', sort_order: 3 },
+    { label: 'spawanie', sort_order: 4 },
+    { label: 'malowanie', sort_order: 5 },
+    { label: 'gotowe', sort_order: 6 },
+    { label: 'montaż', sort_order: 7 },
+  ],
+  drewno: [
+    { label: 'do ustalenia', sort_order: 1 },
+    { label: 'zamówienie', sort_order: 2 },
+    { label: 'cięcie i klejenie', sort_order: 3 },
+    { label: 'szlifowanie', sort_order: 4 },
+    { label: 'wykończenie', sort_order: 5 },
+    { label: 'gotowe', sort_order: 6 },
+    { label: 'montaż', sort_order: 7 },
+  ],
 };
 
-const ROLE_LABELS = {
-  owner: 'Właściciel',
-  partner: 'Wspólnik (produkcja stopni)',
-  viewer: 'Podgląd',
-};
+function ConfigScreen() {
+  return (
+    <div className="min-h-screen bg-zinc-950 text-zinc-100 flex items-center justify-center p-4">
+      <div className="max-w-lg w-full rounded-2xl border border-orange-500/40 bg-zinc-900 p-6 space-y-4">
+        <div className="text-xs font-mono uppercase tracking-wider text-orange-400">
+          LEVELON OS — Konfiguracja
+        </div>
+        <h1 className="text-xl font-bold">Brak połączenia z backendem Supabase</h1>
+        <p className="text-sm text-zinc-300">
+          Aplikacja nie zapisuje danych lokalnie jako „udawany sukces”, dopóki nie uzupełnisz
+          zmiennych środowiskowych:
+        </p>
+        <pre className="rounded-lg bg-zinc-950 border border-zinc-800 p-3 text-xs text-orange-300 overflow-x-auto">
+{`VITE_SUPABASE_URL=...
+VITE_SUPABASE_ANON_KEY=...`}
+        </pre>
+        <p className="text-xs text-zinc-400">
+          Uzupełnij je w pliku <code className="text-zinc-200">.env.local</code> oraz w{' '}
+          <strong className="text-zinc-200">Vercel → Settings → Environment Variables</strong>, a
+          następnie wykonaj Redeploy.
+        </p>
+      </div>
+    </div>
+  );
+}
 
-const STAGES = [
-  { id: 'wycena', label: 'Wycena', color: 'border-zinc-600' },
-  { id: 'pomiar', label: 'Pomiar', color: 'border-blue-500/60' },
-  { id: 'produkcja', label: 'Produkcja', color: 'border-amber-500/80' },
-  { id: 'montaz', label: 'Montaż', color: 'border-purple-500/70' },
-  { id: 'gotowe', label: 'Zakończone', color: 'border-emerald-500/70' },
-];
-
-const WORKSHOP_STAGES = [
-  { id: 'material', label: 'Czekają na materiał', short: 'Materiał', badge: 'bg-zinc-800 text-zinc-200 border-zinc-700' },
-  { id: 'spawanie', label: 'Oczekuje na rozpoczęcie spawania', short: 'Spawanie', badge: 'bg-orange-500/15 text-orange-300 border-orange-500/40' },
-  { id: 'malarnia', label: 'Na malarni', short: 'Malarnia', badge: 'bg-sky-500/15 text-sky-300 border-sky-500/40' },
-  { id: 'stopnie', label: 'Oczekuje na stopnie', short: 'Stopnie', badge: 'bg-amber-500/15 text-amber-300 border-amber-500/40' },
-  { id: 'montaz', label: 'Oczekuje na montaż', short: 'Montaż', badge: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40' },
-];
-
-const STEP_PRODUCTION_STAGES = [
-  { id: 'tartak', label: 'Tartak / surowiec' },
-  { id: 'formatowanie', label: 'Cięcie i klejenie' },
-  { id: 'wykonczenie', label: 'Szlif / bejca / olej' },
-  { id: 'gotowe', label: 'Gotowe do montażu' },
-];
-
-const WOOD_OPTIONS = [
-  { id: 'jesion', label: 'Jesion', rate: 420 },
-  { id: 'dab_rustyk', label: 'Dąb rustyk', rate: 480 },
-  { id: 'dab_aa', label: 'Dąb klasa AA', rate: 590 },
-];
-
-const BALUSTRADE_RATES = {
-  steel: { label: 'Stalowa', rate: 780 },
-  glass: { label: 'Szklana', rate: 1350 },
-  none: { label: 'Brak', rate: 0 },
-};
-
-const INITIAL_ORDERS = [
-  { id: 'ord-1', client: 'Marek Kowalski', location: 'Tarnów', title: 'Schody zabiegowe – belka centralna + dąb AA', value: 28500, stage: 'produkcja', workshopStage: 'malarnia', stepsStage: 'wykonczenie', decisionNote: 'Po odbiorze z malarni priorytet na montaż w piątek', date: '2026-12-20' },
-  { id: 'ord-2', client: 'Anna Nowak', location: 'Brzesko', title: 'Konstrukcja policzkowa zygzak + jesion', value: 34200, stage: 'pomiar', workshopStage: 'spawanie', stepsStage: 'formatowanie', decisionNote: 'Potwierdzić wymiar otworu przed cięciem blachy', date: '2026-12-24' },
-  { id: 'ord-3', client: 'Piotr Zieliński', location: 'Kraków', title: 'Balustrada stalowa + 17 stopni dąb rustyk', value: 19800, stage: 'wycena', workshopStage: 'material', stepsStage: 'tartak', decisionNote: 'Czeka na akceptację zaliczki', date: '2026-12-27' },
-];
-
-const INITIAL_CLIENTS = [
-  { id: 'cli-1', name: 'Marek Kowalski', phone: '601 234 567', city: 'Tarnów', notes: 'Dom w stanie deweloperskim, montaż w styczniu' },
-  { id: 'cli-2', name: 'Anna Nowak', phone: '502 987 654', city: 'Brzesko', notes: 'Interesuje ją czarny mat RAL 9005' },
-];
-
-const INITIAL_TASKS = [
-  { id: 't-1', text: 'Potwierdzić grubość stopni dąb AA na tartaku', done: false },
-  { id: 't-2', text: 'Wystawić fakturę zaliczkową w Comarch Betterfly', done: false },
-  { id: 't-3', text: 'Wysłać pomiar dla zlecenia w Brzesku', done: true },
-];
-
-export default function App() {
-  const [session, setSession] = useState(null);
-  const [authLoading, setAuthLoading] = useState(isSupabaseConfigured);
+function LoginScreen({ onLogin, error, loading }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+
+  return (
+    <div className="min-h-screen bg-zinc-950 text-zinc-100 flex items-center justify-center p-4">
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          onLogin(email.trim(), password);
+        }}
+        className="w-full max-w-sm rounded-2xl border border-zinc-800 bg-zinc-900/90 p-6 space-y-4"
+      >
+        <div>
+          <div className="text-xs font-mono text-orange-400">LEVELON.PL</div>
+          <h1 className="text-xl font-bold">Logowanie do LEVELON OS</h1>
+        </div>
+        {error && (
+          <div className="rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-200">
+            {error}
+          </div>
+        )}
+        <label className="block space-y-1 text-xs">
+          <span className="text-zinc-400">E-mail</span>
+          <input
+            type="email"
+            required
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
+          />
+        </label>
+        <label className="block space-y-1 text-xs">
+          <span className="text-zinc-400">Hasło</span>
+          <input
+            type="password"
+            required
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
+          />
+        </label>
+        <button
+          type="submit"
+          disabled={loading}
+          className="w-full rounded-lg bg-orange-500 hover:bg-orange-600 disabled:opacity-50 text-zinc-950 font-semibold py-2 text-sm"
+        >
+          {loading ? 'Logowanie...' : 'Zaloguj się'}
+        </button>
+      </form>
+    </div>
+  );
+}
+
+export default function App() {
+  if (!isSupabaseConfigured || !supabase) {
+    return <ConfigScreen />;
+  }
+
+  const [session, setSession] = useState(null);
+  const [roleInfo, setRoleInfo] = useState(null);
+  const [authLoading, setAuthLoading] = useState(true);
   const [authError, setAuthError] = useState('');
-  const [authSubmitting, setAuthSubmitting] = useState(false);
 
-  const [userRole, setUserRole] = useState(isSupabaseConfigured ? 'viewer' : 'owner');
-  const [roleLoading, setRoleLoading] = useState(false);
-  const [rolesList, setRolesList] = useState([]);
-  const [rolesMessage, setRolesMessage] = useState('');
-  const [newRoleForm, setNewRoleForm] = useState({ email: '', displayName: '', role: 'partner' });
+  const [tab, setTab] = useState('pulpit');
+  const [toast, setToast] = useState('');
+  const [clients, setClients] = useState([]);
+  const [orders, setOrders] = useState([]);
+  const [users, setUsers] = useState([]);
+  const [pipelines, setPipelines] = useState(DEFAULT_PIPELINES);
 
-  const [tab, setTab] = useState('dashboard');
-  const [workshopFilter, setWorkshopFilter] = useState('all');
-  const [loading, setLoading] = useState(true);
-  const [syncStatus, setSyncStatus] = useState(isSupabaseConfigured ? 'cloud' : 'local');
+  const [activeOrderId, setActiveOrderId] = useState(null);
+  const [pricingItems, setPricingItems] = useState([]);
+  const [photos, setPhotos] = useState([]);
+  const [files, setFiles] = useState([]);
+  const [notes, setNotes] = useState([]);
+  const [history, setHistory] = useState([]);
 
-  const [orders, setOrders] = useState(INITIAL_ORDERS);
-  const [clients, setClients] = useState(INITIAL_CLIENTS);
-  const [tasks, setTasks] = useState(INITIAL_TASKS);
-
-  const [newTaskText, setNewTaskText] = useState('');
-  const [newOrder, setNewOrder] = useState({ client: '', location: '', title: '', value: '', workshopStage: 'material', stepsStage: 'tartak' });
-  const [clientSearch, setClientSearch] = useState('');
-  const [newClient, setNewClient] = useState({ name: '', phone: '', city: '', notes: '' });
-
-  const [calc, setCalc] = useState({
-    clientName: '', structure: 'centralna', floorHeightCm: 280, openingWidthCm: 100, openingLengthCm: 340,
-    steps: 16, woodMode: 'single', wood: 'dab_aa', balustradeType: 'steel', balustradeMeters: 6,
-    distanceKm: 30, marginPercent: 25, vatRate: 8,
-  });
-  const [copiedQuote, setCopiedQuote] = useState(false);
-
-  const isOwner = userRole === 'owner';
-  const isPartner = userRole === 'partner';
-  const canEditWorkshop = isOwner || isPartner;
-  const canManageDecisions = isOwner;
-
-  useEffect(() => {
-    if (!isSupabaseConfigured || !supabase) { setAuthLoading(false); return; }
-    supabase.auth.getSession().then(({ data: { session: s } }) => { setSession(s); setAuthLoading(false); });
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_e, s) => setSession(s));
-    return () => subscription.unsubscribe();
+  const showToast = useCallback((msg) => {
+    setToast(msg);
+    setTimeout(() => setToast(''), 4000);
   }, []);
 
-  const fetchRoles = async (currentEmail) => {
-    if (!isSupabaseConfigured || !supabase || !currentEmail) return;
-    setRoleLoading(true);
-    const normalized = currentEmail.toLowerCase();
-    const { data, error } = await supabase.from('user_roles').select('id, email, role, display_name').order('created_at', { ascending: true });
-    if (error) {
-      const { data: ownRow } = await supabase.from('user_roles').select('id, email, role, display_name').eq('email', normalized).maybeSingle();
-      setUserRole(ownRow?.role || 'viewer');
-      setRolesList(ownRow ? [ownRow] : []);
-      setRoleLoading(false);
+  const loadRole = useCallback(async (user) => {
+    if (!user) {
+      setRoleInfo(null);
       return;
     }
-    const list = data || [];
-    setRolesList(list);
-    const found = list.find((r) => (r.email || '').toLowerCase() === normalized);
-    setUserRole(found?.role || 'viewer');
-    setRoleLoading(false);
-  };
+    const { data, error } = await supabase
+      .from('user_roles')
+      .select('user_id, email, role, is_active')
+      .eq('user_id', user.id)
+      .maybeSingle();
 
-  useEffect(() => {
-    if (!isSupabaseConfigured || !supabase || !session?.user?.email) {
-      setUserRole(isSupabaseConfigured ? 'viewer' : 'owner');
-      setRolesList([]);
+    if (error || !data || !data.is_active) {
+      setRoleInfo(null);
+      setAuthError('Konto nie ma przypisanej aktywnej roli w public.user_roles.');
       return;
     }
-    fetchRoles(session.user.email);
-  }, [session]);
+    setAuthError('');
+    setRoleInfo(data);
+  }, []);
 
-  useEffect(() => {
-    if (isSupabaseConfigured && !session) return;
-    let active = true;
-    async function init() {
-      setLoading(true);
-      const [lo, lc, lt] = await Promise.all([
-        loadData(STORAGE_KEYS.orders, INITIAL_ORDERS),
-        loadData(STORAGE_KEYS.clients, INITIAL_CLIENTS),
-        loadData(STORAGE_KEYS.tasks, INITIAL_TASKS),
-      ]);
-      if (!active) return;
-      setOrders(lo); setClients(lc); setTasks(lt); setLoading(false);
-    }
-    init();
-    const unsub = subscribeToData((k, v) => {
-      if (k === STORAGE_KEYS.orders) setOrders(v);
-      if (k === STORAGE_KEYS.clients) setClients(v);
-      if (k === STORAGE_KEYS.tasks) setTasks(v);
-    });
-    return () => { active = false; unsub(); };
-  }, [session]);
+  const loadWorkspace = useCallback(async (currentRole) => {
+    if (!currentRole) return;
 
-  const handleLogin = async (e) => {
-    e.preventDefault();
-    if (!supabase) return;
-    setAuthError(''); setAuthSubmitting(true);
-    const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
-    if (error) setAuthError(error.message || 'Nieprawidłowy e-mail lub hasło.');
-    setAuthSubmitting(false);
-  };
+    const [clientsRes, ordersRes, pipesRes] = await Promise.all([
+      supabase.from('klienci').select('*').order('created_at', { ascending: false }),
+      supabase.from('realizacje').select('*').order('updated_at', { ascending: false }),
+      supabase.from('status_pipelines').select('*').order('sort_order', { ascending: true }),
+    ]);
 
-  const handleLogout = async () => {
-    if (!supabase) return;
-    await supabase.auth.signOut();
-    setSession(null); setUserRole('viewer'); setTab('dashboard');
-  };
+    const clientsList = clientsRes.data || [];
+    const clientMap = Object.fromEntries(clientsList.map((c) => [c.id, c.name]));
 
-  const handleSaveRole = async (e) => {
-    e.preventDefault();
-    if (!isOwner || !supabase) return;
-    const cleanEmail = newRoleForm.email.trim().toLowerCase();
-    if (!cleanEmail) return;
-    setRolesMessage('');
-    const { error } = await supabase.from('user_roles').upsert(
-      { email: cleanEmail, display_name: newRoleForm.displayName.trim() || null, role: newRoleForm.role },
-      { onConflict: 'email' }
+    setClients(clientsList);
+    setOrders(
+      (ordersRes.data || []).map((o) => ({
+        ...o,
+        client_name: clientMap[o.client_id] || '',
+      }))
     );
-    if (error) { setRolesMessage(`Błąd: ${error.message}`); return; }
-    setNewRoleForm({ email: '', displayName: '', role: 'partner' });
-    setRolesMessage('Zapisano rolę w Supabase.');
-    await fetchRoles(session.user.email);
-  };
 
-  const handleUpdateRole = async (rowEmail, nextRole) => {
-    if (!isOwner || !supabase) return;
-    setRolesMessage('');
-    const { error } = await supabase.from('user_roles').update({ role: nextRole }).eq('email', rowEmail.toLowerCase());
-    if (error) { setRolesMessage(`Błąd: ${error.message}`); return; }
-    setRolesMessage('Zaktualizowano uprawnienia.');
-    await fetchRoles(session.user.email);
-  };
-
-  const handleDeleteRole = async (rowEmail) => {
-    if (!isOwner || !supabase) return;
-    if (rowEmail.toLowerCase() === (session?.user?.email || '').toLowerCase()) {
-      setRolesMessage('Nie możesz usunąć własnego konta właściciela.'); return;
+    if (pipesRes.data && pipesRes.data.length > 0) {
+      const stal = pipesRes.data.filter((p) => p.track === 'stal');
+      const drewno = pipesRes.data.filter((p) => p.track === 'drewno');
+      setPipelines({
+        stal: stal.length ? stal : DEFAULT_PIPELINES.stal,
+        drewno: drewno.length ? drewno : DEFAULT_PIPELINES.drewno,
+      });
     }
-    setRolesMessage('');
-    const { error } = await supabase.from('user_roles').delete().eq('email', rowEmail.toLowerCase());
-    if (error) { setRolesMessage(`Błąd: ${error.message}`); return; }
-    setRolesMessage('Usunięto wpis z tabeli ról.');
-    await fetchRoles(session.user.email);
-  };
 
-  const persistOrders = async (next) => { setOrders(next); setSyncStatus('saving'); const r = await saveData(STORAGE_KEYS.orders, next); setSyncStatus(r.ok ? (r.mode === 'cloud' ? 'cloud' : 'local') : 'error'); };
-  const persistClients = async (next) => { setClients(next); setSyncStatus('saving'); const r = await saveData(STORAGE_KEYS.clients, next); setSyncStatus(r.ok ? (r.mode === 'cloud' ? 'cloud' : 'local') : 'error'); };
-  const persistTasks = async (next) => { setTasks(next); setSyncStatus('saving'); const r = await saveData(STORAGE_KEYS.tasks, next); setSyncStatus(r.ok ? (r.mode === 'cloud' ? 'cloud' : 'local') : 'error'); };
+    if (currentRole === ROLES.ADMIN) {
+      const usersRes = await supabase
+        .from('user_roles')
+        .select('user_id, email, role, is_active, created_at')
+        .order('email', { ascending: true });
+      setUsers(usersRes.data || []);
+    }
+  }, []);
 
-  const geometry = useMemo(() => {
-    const h = Number(calc.floorHeightCm) || 0, w = Number(calc.openingWidthCm) || 0, l = Number(calc.openingLengthCm) || 0, s = Math.max(1, Number(calc.steps) || 1);
-    const suggestedSteps = h > 0 ? Math.max(10, Math.round(h / 18)) : 16;
-    const riserCm = h > 0 ? h / s : 0;
-    return { suggestedSteps, riserCm, isRiserSteep: riserCm > 20 || riserCm < 15.5, isNarrow: w > 0 && w < 85, needsTurn: h > 0 && l > 0 && l / h < 1.15 };
-  }, [calc.floorHeightCm, calc.openingWidthCm, calc.openingLengthCm, calc.steps]);
+  const loadOrderDetails = useCallback(async (orderId) => {
+    if (!orderId) return;
+    const [pricingRes, photosRes, filesRes, notesRes, historyRes] = await Promise.all([
+      supabase
+        .from('wyceny_pozycje')
+        .select('*')
+        .eq('realizacja_id', orderId)
+        .order('sort_order', { ascending: true }),
+      supabase
+        .from('zdjecia_realizacji')
+        .select('*')
+        .eq('realizacja_id', orderId)
+        .order('created_at', { ascending: false }),
+      supabase
+        .from('pliki_realizacji')
+        .select('*')
+        .eq('realizacja_id', orderId)
+        .order('created_at', { ascending: false }),
+      supabase
+        .from('notatki_realizacji')
+        .select('*')
+        .eq('realizacja_id', orderId)
+        .order('created_at', { ascending: false }),
+      supabase
+        .from('historia_zmian')
+        .select('*')
+        .eq('realizacja_id', orderId)
+        .order('created_at', { ascending: false }),
+    ]);
 
-  const quoteVariants = useMemo(() => {
-    const base = calc.structure === 'centralna' ? 9500 : calc.structure === 'zygzak' ? 12800 : 11200;
-    const bal = (Number(calc.balustradeMeters) || 0) * (BALUSTRADE_RATES[calc.balustradeType]?.rate || 0);
-    const tr = (Number(calc.distanceKm) || 0) * 2 * 4.5;
-    const mm = 1 + (Number(calc.marginPercent) || 0) / 100;
-    const vm = 1 + (Number(calc.vatRate) || 8) / 100;
-    const list = calc.woodMode === 'compare_all' ? WOOD_OPTIONS : WOOD_OPTIONS.filter((w) => w.id === calc.wood);
-    return list.map((w) => {
-      const netto = Math.round((base + (Number(calc.steps) || 0) * w.rate + bal + tr) * mm);
-      return { ...w, netto, brutto: Math.round(netto * vm) };
+    setPricingItems(pricingRes.data || []);
+    setFiles(filesRes.data || []);
+    setNotes(notesRes.data || []);
+    setHistory(historyRes.data || []);
+
+    const rawPhotos = photosRes.data || [];
+    const signedPhotos = await Promise.all(
+      rawPhotos.map(async (p) => {
+        const { data } = await supabase.storage
+          .from('levelon-media')
+          .createSignedUrl(p.storage_path, 3600);
+        return { ...p, preview_url: data?.signedUrl || '' };
+      })
+    );
+    setPhotos(signedPhotos);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    supabase.auth.getSession().then(async ({ data }) => {
+      if (!active) return;
+      setSession(data.session);
+      await loadRole(data.session?.user);
+      setAuthLoading(false);
     });
-  }, [calc]);
 
-  const quote = quoteVariants[0] || { netto: 0, brutto: 0, label: 'Dąb klasa AA' };
+    const { data: listener } = supabase.auth.onAuthStateChange(async (_event, nextSession) => {
+      setSession(nextSession);
+      await loadRole(nextSession?.user);
+      setAuthLoading(false);
+    });
 
-  const quoteMessage = useMemo(() => {
-    const sLabel = calc.structure === 'centralna' ? 'na belce centralnej' : calc.structure === 'zygzak' ? 'konstrukcji zygzak z blachy' : 'konstrukcji policzkowej';
-    const balInfo = BALUSTRADE_RATES[calc.balustradeType] || BALUSTRADE_RATES.steel;
-    const bLine = calc.balustradeType === 'none' ? 'bez balustrady' : `z balustradą (${balInfo.label.toLowerCase()}, ${calc.balustradeMeters} mb)`;
-    const pBlock = calc.woodMode === 'compare_all'
-      ? quoteVariants.map((v) => `• ${v.label}: ${v.netto.toLocaleString('pl-PL')} zł netto / ${v.brutto.toLocaleString('pl-PL')} zł brutto (${calc.vatRate}% VAT)`).join('\n')
-      : `Drewno: ${quote.label}\nSzacowana kwota netto: ${quote.netto.toLocaleString('pl-PL')} zł\nSzacowana kwota brutto (${calc.vatRate}% VAT): ${quote.brutto.toLocaleString('pl-PL')} zł`;
-    return `Dzień dobry${calc.clientName ? ` ${calc.clientName}` : ''},\n\nprzesyłam wstępną wycenę wykonania i montażu schodów (${calc.steps} stopni) ${sLabel} ${bLine}.\nWymiary miejsca na schody: ${calc.openingWidthCm} × ${calc.openingLengthCm} cm, wys. podłoga–podłoga: ${calc.floorHeightCm} cm.\n\n${pBlock}\n\nPozdrawiam,\nLevelon.pl`;
-  }, [calc, quote, quoteVariants]);
+    return () => {
+      active = false;
+      listener.subscription.unsubscribe();
+    };
+  }, [loadRole]);
 
-  const activeOrders = useMemo(() => orders.filter((o) => o.stage !== 'gotowe'), [orders]);
-  const totalPipeline = activeOrders.reduce((acc, o) => acc + Number(o.value || 0), 0);
-  const completedRevenue = orders.filter((o) => o.stage === 'gotowe').reduce((acc, o) => acc + Number(o.value || 0), 0);
-  const goalPercent = Math.min(100, Math.round(((totalPipeline + completedRevenue) / 80000) * 100));
+  useEffect(() => {
+    if (roleInfo?.role) {
+      loadWorkspace(roleInfo.role);
+    }
+  }, [roleInfo, loadWorkspace]);
 
-  const updateOrderWorkshopStage = (id, ws) => canEditWorkshop && persistOrders(orders.map((o) => (o.id === id ? { ...o, workshopStage: ws } : o)));
-  const updateOrderStepsStage = (id, st) => canEditWorkshop && persistOrders(orders.map((o) => (o.id === id ? { ...o, stepsStage: st } : o)));
-  const updateOrderDecisionNote = (id, dn) => canManageDecisions && persistOrders(orders.map((o) => (o.id === id ? { ...o, decisionNote: dn } : o)));
+  useEffect(() => {
+    if (activeOrderId) {
+      loadOrderDetails(activeOrderId);
+    }
+  }, [activeOrderId, loadOrderDetails]);
 
-  const handleAddTask = (e) => { e.preventDefault(); if (!newTaskText.trim()) return; persistTasks([{ id: `t-${Date.now()}`, text: newTaskText.trim(), done: false }, ...tasks]); setNewTaskText(''); };
-  const toggleTask = (id) => persistTasks(tasks.map((t) => (t.id === id ? { ...t, done: !t.done } : t)));
-  const deleteTask = (id) => persistTasks(tasks.filter((t) => t.id !== id));
+  async function handleLogin(email, password) {
+    setAuthLoading(true);
+    setAuthError('');
+    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    if (error) {
+      setAuthError(error.message);
+      setAuthLoading(false);
+    }
+  }
 
-  const handleAddOrder = (e) => {
-    e.preventDefault();
-    if (!newOrder.client.trim() || !newOrder.title.trim()) return;
-    persistOrders([{ id: `ord-${Date.now()}`, client: newOrder.client.trim(), location: newOrder.location.trim() || 'Małopolska', title: newOrder.title.trim(), value: Number(newOrder.value) || 0, stage: 'wycena', workshopStage: newOrder.workshopStage || 'material', stepsStage: newOrder.stepsStage || 'tartak', decisionNote: '', date: new Date().toISOString().slice(0, 10) }, ...orders]);
-    setNewOrder({ client: '', location: '', title: '', value: '', workshopStage: 'material', stepsStage: 'tartak' });
-  };
+  async function handleLogout() {
+    setActiveOrderId(null);
+    await supabase.auth.signOut();
+  }
 
-  const moveOrder = (id, dir) => persistOrders(orders.map((o) => {
-    if (o.id !== id) return o;
-    const idx = STAGES.findIndex((s) => s.id === o.stage);
-    return { ...o, stage: STAGES[Math.max(0, Math.min(STAGES.length - 1, idx + dir))].id };
-  }));
+  async function handleCreateClient(payload) {
+    const { error } = await supabase.from('klienci').insert({
+      ...payload,
+      created_by: session.user.id,
+    });
+    if (error) return showToast(`Błąd zapisu klienta: ${error.message}`);
+    showToast('Dodano klienta.');
+    await loadWorkspace(roleInfo.role);
+  }
 
-  const deleteOrder = (id) => canManageDecisions && persistOrders(orders.filter((o) => o.id !== id));
+  async function handleCreateOrder(draft) {
+    const orderNumber = `LVL-${new Date().getFullYear()}-${String(Date.now()).slice(-4)}`;
+    const { data, error } = await supabase
+      .from('realizacje')
+      .insert({
+        ...draft,
+        order_number: orderNumber,
+        created_by: session.user.id,
+        lead_user_id: session.user.id,
+      })
+      .select()
+      .single();
+    if (error) return showToast(`Błąd tworzenia realizacji: ${error.message}`);
+    showToast(`Utworzono ${data.order_number}.`);
+    await loadWorkspace(roleInfo.role);
+    setActiveOrderId(data.id);
+  }
 
-  const handleSaveQuoteToKanban = () => {
-    const sLabel = calc.structure === 'centralna' ? 'Belka centralna' : calc.structure === 'zygzak' ? 'Zygzak' : 'Policzkowe';
-    const bLabel = (BALUSTRADE_RATES[calc.balustradeType] || BALUSTRADE_RATES.steel).label.toLowerCase();
-    persistOrders([{ id: `ord-${Date.now()}`, client: calc.clientName.trim() || 'Nowy klient (wycena)', location: `${calc.distanceKm} km`, title: `${sLabel}, ${calc.steps} st. (${calc.woodMode === 'compare_all' ? 'porównanie 3 gatunków' : quote.label}, bal. ${bLabel})`, value: quote.brutto, stage: 'wycena', workshopStage: 'material', stepsStage: 'tartak', decisionNote: '', date: new Date().toISOString().slice(0, 10) }, ...orders]);
-    setTab('kanban');
-  };
+  async function handleSaveSection(orderId, sectionKey, prevOrder, nextForm) {
+    const allowedFieldsBySection = {
+      basic: ['title', 'scope_summary', 'city', 'address', 'deadline_date', 'status_general'],
+      dimensions: [
+        'floor_height_cm',
+        'opening_width_cm',
+        'opening_length_cm',
+        'slab_thickness_cm',
+        'steps_count',
+        'measurement_notes',
+      ],
+      steel: [
+        'steel_construction',
+        'steel_profiles',
+        'steel_sheets',
+        'steel_balustrade',
+        'steel_finish',
+        'steel_status',
+        'steel_notes',
+      ],
+      wood: [
+        'wood_species',
+        'wood_grade',
+        'wood_thickness_mm',
+        'wood_steps_count',
+        'wood_finish',
+        'wood_protection',
+        'wood_status',
+        'wood_notes',
+      ],
+    };
 
-  const handleCopyQuote = () => { navigator.clipboard.writeText(quoteMessage); setCopiedQuote(true); setTimeout(() => setCopiedQuote(false), 2000); };
+    const fields = allowedFieldsBySection[sectionKey] || [];
+    const patch = { updated_at: new Date().toISOString() };
+    const auditRows = [];
 
-  const handleAddClient = (e) => {
-    e.preventDefault();
-    if (!newClient.name.trim()) return;
-    persistClients([{ id: `cli-${Date.now()}`, name: newClient.name.trim(), phone: newClient.phone.trim(), city: newClient.city.trim(), notes: newClient.notes.trim() }, ...clients]);
-    setNewClient({ name: '', phone: '', city: '', notes: '' });
-  };
+    for (const field of fields) {
+      const oldVal = prevOrder[field] ?? '';
+      const newVal = nextForm[field] ?? '';
+      patch[field] = newVal === '' ? null : newVal;
+      if (String(oldVal) !== String(newVal)) {
+        auditRows.push({
+          realizacja_id: orderId,
+          changed_by: session.user.id,
+          changed_by_email: session.user.email,
+          section: sectionKey,
+          field_name: field,
+          old_value: String(oldVal),
+          new_value: String(newVal),
+        });
+      }
+    }
 
-  const filteredClients = clients.filter((c) => c.name.toLowerCase().includes(clientSearch.toLowerCase()) || c.city.toLowerCase().includes(clientSearch.toLowerCase()) || c.phone.includes(clientSearch));
-  const visibleKanbanOrders = workshopFilter === 'all' ? orders : orders.filter((o) => (o.workshopStage || 'material') === workshopFilter);
+    const { error } = await supabase.from('realizacje').update(patch).eq('id', orderId);
+    if (error) return showToast(`Błąd zapisu (serwer): ${error.message}`);
 
-  if (authLoading) return <div className="min-h-screen bg-zinc-950 text-zinc-400 flex items-center justify-center gap-3"><Loader2 className="w-5 h-5 animate-spin text-amber-500" />Sprawdzanie sesji...</div>;
+    if (auditRows.length > 0) {
+      await supabase.from('historia_zmian').insert(auditRows);
+    }
 
-  if (isSupabaseConfigured && !session) {
+    showToast('Zapisano sekcję i dopisano do historii zmian.');
+    await Promise.all([loadWorkspace(roleInfo.role), loadOrderDetails(orderId)]);
+  }
+
+  async function handleSavePricingItems(orderId, items, summary) {
+    const { error: orderErr } = await supabase
+      .from('realizacje')
+      .update({ ...summary, updated_at: new Date().toISOString() })
+      .eq('id', orderId);
+    if (orderErr) return showToast(`Błąd zapisu płatności: ${orderErr.message}`);
+
+    await supabase.from('wyceny_pozycje').delete().eq('realizacja_id', orderId);
+    if (items.length > 0) {
+      const rows = items.map((row, idx) => ({
+        realizacja_id: orderId,
+        name: row.name || 'Pozycja',
+        qty: Number(row.qty || 0),
+        unit_price: Number(row.unit_price || 0),
+        sort_order: idx,
+      }));
+      const { error: itemsErr } = await supabase.from('wyceny_pozycje').insert(rows);
+      if (itemsErr) return showToast(`Błąd pozycji wyceny: ${itemsErr.message}`);
+    }
+
+    await supabase.from('historia_zmian').insert({
+      realizacja_id: orderId,
+      changed_by: session.user.id,
+      changed_by_email: session.user.email,
+      section: 'pricing',
+      field_name: 'wycena_i_platnosci',
+      old_value: 'poprzednia wycena',
+      new_value: `pozycji: ${items.length}, zaliczka: ${summary.advance_paid}`,
+    });
+
+    showToast('Zapisano wycenę i płatności.');
+    await loadOrderDetails(orderId);
+  }
+
+  async function handleAddNote(orderId, body) {
+    const scope =
+      roleInfo.role === ROLES.STAL
+        ? 'stal'
+        : roleInfo.role === ROLES.DREWNO
+        ? 'drewno'
+        : roleInfo.role === ROLES.BIURO
+        ? 'biuro'
+        : 'ogólne';
+    const { error } = await supabase.from('notatki_realizacji').insert({
+      realizacja_id: orderId,
+      scope,
+      body,
+      author_id: session.user.id,
+    });
+    if (error) return showToast(`Błąd zapisu notatki: ${error.message}`);
+    showToast('Dodano notatkę.');
+    await loadOrderDetails(orderId);
+  }
+
+  async function handleUploadPhoto(orderId, filesList, category, description, onProgress) {
+    for (let i = 0; i < filesList.length; i++) {
+      const file = filesList[i];
+      const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+      const path = `${orderId}/photos/${Date.now()}_${i}_${safeName}`;
+      const mime = file.type || 'application/octet-stream';
+
+      const { error: upErr } = await supabase.storage
+        .from('levelon-media')
+        .upload(path, file, { contentType: mime, upsert: false });
+
+      if (upErr) {
+        showToast(`Nie udało się wysłać ${file.name}: ${upErr.message}`);
+        continue;
+      }
+
+      const { error: dbErr } = await supabase.from('zdjecia_realizacji').insert({
+        realizacja_id: orderId,
+        storage_path: path,
+        mime_type: mime,
+        category,
+        description,
+        uploaded_by: session.user.id,
+      });
+
+      if (dbErr) {
+        showToast(`Błąd zapisu rekordu zdjęcia: ${dbErr.message}`);
+        continue;
+      }
+
+      onProgress?.(Math.round(((i + 1) / filesList.length) * 100));
+    }
+
+    showToast('Zakończono wysyłanie zdjęć.');
+    await loadOrderDetails(orderId);
+  }
+
+  async function handleDeletePhoto(photo) {
+    await supabase.storage.from('levelon-media').remove([photo.storage_path]);
+    const { error } = await supabase.from('zdjecia_realizacji').delete().eq('id', photo.id);
+    if (error) return showToast(`Błąd usuwania zdjęcia: ${error.message}`);
+    showToast('Usunięto zdjęcie.');
+    await loadOrderDetails(photo.realizacja_id);
+  }
+
+  async function handleUploadFile(orderId, file, docType) {
+    const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+    const path = `${orderId}/files/${Date.now()}_${safeName}`;
+    const { error: upErr } = await supabase.storage.from('levelon-media').upload(path, file);
+    if (upErr) return showToast(`Błąd wysyłania pliku: ${upErr.message}`);
+
+    const { error: dbErr } = await supabase.from('pliki_realizacji').insert({
+      realizacja_id: orderId,
+      doc_type: docType,
+      file_name: file.name,
+      storage_path: path,
+      uploaded_by: session.user.id,
+    });
+    if (dbErr) return showToast(`Błąd zapisu pliku: ${dbErr.message}`);
+    showToast('Dodano dokument.');
+    await loadOrderDetails(orderId);
+  }
+
+  async function handleUpdateUserRole(userId, nextRole, nextActive) {
+    const { error } = await supabase
+      .from('user_roles')
+      .update({ role: nextRole, is_active: nextActive })
+      .eq('user_id', userId);
+    if (error) return showToast(`Błąd zmiany roli: ${error.message}`);
+    showToast('Zaktualizowano rolę użytkownika.');
+    await loadWorkspace(roleInfo.role);
+  }
+
+  async function handleSavePipelines({ stal, drewno }) {
+    await supabase.from('status_pipelines').delete().in('track', ['stal', 'drewno']);
+    const rows = [
+      ...stal.map((label, idx) => ({ track: 'stal', label, sort_order: idx + 1 })),
+      ...drewno.map((label, idx) => ({ track: 'drewno', label, sort_order: idx + 1 })),
+    ];
+    const { error } = await supabase.from('status_pipelines').insert(rows);
+    if (error) return showToast(`Błąd zapisu pipeline: ${error.message}`);
+    showToast('Zapisano etapy stali i drewna.');
+    await loadWorkspace(roleInfo.role);
+  }
+
+  if (authLoading) {
     return (
-      <div className="min-h-screen bg-zinc-950 text-zinc-100 flex items-center justify-center p-4 font-sans">
-        <div className="w-full max-w-sm bg-zinc-900 border border-zinc-800 rounded-2xl p-6 shadow-2xl space-y-6">
-          <div className="flex flex-col items-center text-center gap-2">
-            <div className="w-12 h-12 rounded-xl bg-amber-600/20 border border-amber-500/40 flex items-center justify-center"><Hammer className="w-6 h-6 text-amber-500" /></div>
-            <h1 className="font-bold tracking-tight text-2xl">LEVELON <span className="text-amber-500">OS</span></h1>
-            <p className="text-xs text-zinc-400">Zaloguj się, aby uzyskać dostęp do panelu</p>
-          </div>
-          <form onSubmit={handleLogin} className="space-y-4">
-            <div><label className="text-xs text-zinc-400 block mb-1">Adres e-mail</label><input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="karol@levelon.pl" className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:border-amber-500" /></div>
-            <div><label className="text-xs text-zinc-400 block mb-1">Hasło</label><input type="password" required value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:border-amber-500" /></div>
-            {authError && <div className="text-xs text-red-400 bg-red-500/10 border border-red-500/30 rounded-lg px-3 py-2">{authError}</div>}
-            <button type="submit" disabled={authSubmitting} className="w-full bg-amber-600 hover:bg-amber-500 disabled:opacity-60 text-zinc-950 font-semibold py-2.5 rounded-lg text-sm flex items-center justify-center gap-2 transition">{authSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Lock className="w-4 h-4" />}Zaloguj się</button>
-          </form>
-        </div>
+      <div className="min-h-screen bg-zinc-950 text-zinc-300 flex items-center justify-center text-sm">
+        Ładowanie LEVELON OS...
       </div>
     );
   }
 
+  if (!session || !roleInfo) {
+    return <LoginScreen onLogin={handleLogin} error={authError} loading={authLoading} />;
+  }
+
+  const activeOrder = orders.find((o) => o.id === activeOrderId) || null;
+
   return (
-    <div className="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col md:flex-row font-sans">
-      <aside className="w-full md:w-64 bg-zinc-900/90 border-b md:border-b-0 md:border-r border-zinc-800 p-4 flex flex-col justify-between shrink-0">
-        <div>
-          <div className="flex items-center gap-2.5 mb-6 px-2">
-            <div className="w-9 h-9 rounded-lg bg-amber-600/20 border border-amber-500/40 flex items-center justify-center"><Hammer className="w-5 h-5 text-amber-500" /></div>
-            <div><h1 className="font-bold tracking-tight text-lg leading-none">LEVELON <span className="text-amber-500">OS</span></h1><p className="text-[11px] text-zinc-400 mt-0.5">Schody • Stal • Drewno</p></div>
-          </div>
-          <nav className="flex md:flex-col gap-1.5 overflow-x-auto pb-1 md:pb-0">
-            {[
-              { id: 'dashboard', label: 'Pulpit', icon: LayoutDashboard },
-              { id: 'calculator', label: 'Kalkulator', icon: Calculator },
-              { id: 'kanban', label: 'Zlecenia', icon: Kanban },
-              { id: 'clients', label: 'Klienci', icon: Users },
-              ...(isOwner ? [{ id: 'roles', label: 'Użytkownicy', icon: ShieldCheck }] : []),
-            ].map((item) => {
-              const Icon = item.icon;
-              return <button key={item.id} onClick={() => setTab(item.id)} className={`flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm font-medium transition whitespace-nowrap ${tab === item.id ? 'bg-amber-600/20 text-amber-400 border border-amber-500/30' : 'text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 border border-transparent'}`}><Icon className="w-4 h-4" />{item.label}</button>;
-            })}
-          </nav>
+    <div className="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col">
+      <header className="sticky top-0 z-30 border-b border-zinc-800 bg-zinc-950/95 backdrop-blur px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <span className="font-black tracking-wider text-orange-500 text-lg">LEVELON OS</span>
+          <span className="text-xs px-2 py-0.5 rounded bg-zinc-900 border border-zinc-800 text-zinc-300">
+            {ROLE_LABELS[roleInfo.role] || roleInfo.role}
+          </span>
         </div>
-        <div className="mt-4 pt-4 border-t border-zinc-800 space-y-3 hidden md:block px-2">
-          <div className="flex items-center gap-2 text-xs">
-            {syncStatus === 'saving' && <><Loader2 className="w-3.5 h-3.5 text-amber-400 animate-spin" /><span className="text-zinc-400">Zapisywanie...</span></>}
-            {syncStatus === 'cloud' && <><Cloud className="w-3.5 h-3.5 text-emerald-400" /><span className="text-emerald-400">Supabase Online</span></>}
-            {syncStatus === 'local' && <><CloudOff className="w-3.5 h-3.5 text-amber-400" /><span className="text-amber-400">Tryb lokalny (brak .env)</span></>}
-            {syncStatus === 'error' && <><CloudOff className="w-3.5 h-3.5 text-red-400" /><span className="text-red-400">Błąd zapisu w chmurze</span></>}
-          </div>
-          {session && (
-            <div className="pt-2 border-t border-zinc-800/80 space-y-2">
-              <p className="text-[11px] text-zinc-400 truncate" title={session.user.email}>{session.user.email}</p>
-              <p className="text-[10px] text-amber-400/90">{roleLoading ? 'Ładowanie roli...' : `Rola: ${ROLE_LABELS[userRole] || 'Podgląd'}`}</p>
-              <button onClick={handleLogout} className="w-full flex items-center justify-center gap-2 text-xs text-zinc-300 hover:text-red-400 bg-zinc-950/60 hover:bg-red-500/10 border border-zinc-800 hover:border-red-500/30 rounded-lg py-1.5 transition"><LogOut className="w-3.5 h-3.5" /> Wyloguj</button>
-            </div>
-          )}
+
+        <nav className="flex items-center gap-1 overflow-x-auto">
+          {[
+            { id: 'pulpit', label: 'Pulpit' },
+            { id: 'realizacje', label: 'Realizacje' },
+            { id: 'klienci', label: 'Klienci' },
+            ...(canAccessAdminSettings(roleInfo.role)
+              ? [{ id: 'ustawienia', label: 'Użytkownicy i ustawienia' }]
+              : []),
+          ].map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setTab(item.id)}
+              className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition ${
+                tab === item.id
+                  ? 'bg-orange-500 text-zinc-950 font-semibold'
+                  : 'text-zinc-300 hover:bg-zinc-900'
+              }`}
+            >
+              {item.label}
+            </button>
+          ))}
+        </nav>
+
+        <div className="flex items-center gap-2 text-xs">
+          <span className="hidden md:inline text-zinc-400">{session.user.email}</span>
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="rounded-lg border border-zinc-800 px-2.5 py-1.5 text-zinc-300 hover:bg-zinc-900"
+          >
+            Wyloguj
+          </button>
         </div>
-      </aside>
-      <main className="flex-1 p-4 md:p-8 overflow-y-auto max-w-7xl w-full mx-auto">
-        {loading ? <div className="h-64 flex items-center justify-center gap-3 text-zinc-400"><Loader2 className="w-5 h-5 animate-spin text-amber-500" />Ładowanie danych Levelon OS...</div> : (
-          <>
-            {tab === 'dashboard' && (
-              <div className="space-y-6">
-                <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
-                  <div><h2 className="text-2xl font-bold tracking-tight">Pulpit operacyjny</h2><p className="text-sm text-zinc-400">Status warsztatu, produkcja stopni dla wspólnika i decyzje.</p></div>
-                  <div className="text-xs text-zinc-500">Zlecenia w bazie: <span className="text-zinc-200 font-medium">{orders.length}</span></div>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                  <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-5"><p className="text-xs text-zinc-400 uppercase tracking-wider">Wartość w toku</p><p className="text-2xl font-bold text-amber-400 mt-1">{totalPipeline.toLocaleString('pl-PL')} zł</p><p className="text-xs text-zinc-500 mt-2">Wyceny, pomiary i produkcja</p></div>
-                  <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-5"><p className="text-xs text-zinc-400 uppercase tracking-wider">Aktywne na warsztacie</p><p className="text-2xl font-bold text-zinc-100 mt-1">{activeOrders.length} szt.</p><p className="text-xs text-zinc-500 mt-2">Rozbite poniżej na 5 etapów</p></div>
-                  <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-5"><p className="text-xs text-zinc-400 uppercase tracking-wider">Baza klientów</p><p className="text-2xl font-bold text-emerald-400 mt-1">{clients.length}</p><p className="text-xs text-zinc-500 mt-2">Zsynchronizowane z CRM</p></div>
-                </div>
-                <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-5 space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="font-semibold text-base">Aktywne na warsztacie — rozbicie etapów</h3><p className="text-xs text-zinc-400">Kliknij etap, aby przejść do zleceń i przefiltrować warsztat.</p></div><span className="text-xs text-zinc-400">Rola: <strong className="text-amber-400">{ROLE_LABELS[userRole] || 'Podgląd'}</strong></span></div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-                    {WORKSHOP_STAGES.map((ws) => (
-                      <button key={ws.id} type="button" onClick={() => { setWorkshopFilter(ws.id); setTab('kanban'); }} className="text-left bg-zinc-950/70 hover:bg-zinc-950 border border-zinc-800 hover:border-amber-500/40 rounded-xl p-3.5 transition space-y-2">
-                        <span className={`inline-block text-[11px] font-medium px-2 py-0.5 rounded-full border ${ws.badge}`}>{ws.short}</span>
-                        <p className="text-2xl font-bold text-zinc-100">{activeOrders.filter((o) => (o.workshopStage || 'material') === ws.id).length}</p>
-                        <p className="text-xs text-zinc-400 leading-snug">{ws.label}</p>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-5 space-y-4">
-                  <div><h3 className="font-semibold text-base">Produkcja stopni (panel wspólnika)</h3><p className="text-xs text-zinc-400">{canEditWorkshop ? 'Edycja etapu stopni i statusu warsztatowego dostępna dla Ciebie i wspólnika.' : 'Tylko podgląd — edycja należy do właściciela i wspólnika.'}</p></div>
-                  <div className="space-y-2.5">
-                    {activeOrders.map((order) => (
-                      <div key={order.id} className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-zinc-950/70 border border-zinc-800 rounded-xl p-3.5">
-                        <div className="min-w-0"><p className="text-sm font-semibold text-zinc-100 truncate">{order.client} <span className="text-zinc-500 font-normal">• {order.location}</span></p><p className="text-xs text-zinc-400 truncate">{order.title}</p></div>
-                        <div className="flex flex-wrap items-center gap-2 shrink-0">
-                          <select disabled={!canEditWorkshop} value={order.stepsStage || 'tartak'} onChange={(e) => updateOrderStepsStage(order.id, e.target.value)} className="bg-zinc-900 border border-zinc-700 rounded-lg px-2.5 py-1.5 text-xs text-zinc-100 disabled:opacity-50">{STEP_PRODUCTION_STAGES.map((st) => <option key={st.id} value={st.id}>Stopnie: {st.label}</option>)}</select>
-                          <select disabled={!canEditWorkshop} value={order.workshopStage || 'material'} onChange={(e) => updateOrderWorkshopStage(order.id, e.target.value)} className="bg-zinc-900 border border-zinc-700 rounded-lg px-2.5 py-1.5 text-xs text-amber-300 disabled:opacity-50">{WORKSHOP_STAGES.map((ws) => <option key={ws.id} value={ws.id}>Warsztat: {ws.short}</option>)}</select>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-                <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-5 space-y-3">
-                  <div><h3 className="font-semibold text-base">Decyzje — co i jak się dzieje</h3><p className="text-xs text-zinc-400">{canManageDecisions ? 'Notatki decyzyjne dla ekipy i wspólnika.' : 'Widok decyzji właściciela.'}</p></div>
-                  <div className="space-y-2">
-                    {activeOrders.map((order) => (
-                      <div key={`dec-${order.id}`} className="flex flex-col sm:flex-row sm:items-center gap-2 bg-zinc-950/60 border border-zinc-800/80 rounded-lg p-3">
-                        <span className="text-xs font-medium text-zinc-200 sm:w-48 shrink-0 truncate">{order.client}</span>
-                        <input type="text" disabled={!canManageDecisions} value={order.decisionNote || ''} onChange={(e) => updateOrderDecisionNote(order.id, e.target.value)} placeholder={canManageDecisions ? 'Wpisz decyzję...' : 'Brak notatki'} className="flex-1 bg-zinc-900 border border-zinc-800 rounded-lg px-3 py-1.5 text-xs text-zinc-200 disabled:opacity-60 focus:outline-none focus:border-amber-500" />
-                      </div>
-                    ))}
-                  </div>
-                </div>
-                <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-5">
-                  <div className="flex items-center justify-between mb-2"><div className="flex items-center gap-2 text-sm font-medium"><TrendingUp className="w-4 h-4 text-amber-500" />Realizacja celu miesięcznego (80 000 zł)</div><span className="text-sm font-bold text-amber-400">{goalPercent}%</span></div>
-                  <div className="h-2.5 w-full bg-zinc-800 rounded-full overflow-hidden"><div className="h-full bg-gradient-to-r from-amber-600 to-emerald-500 transition-all duration-500" style={{ width: `${goalPercent}%` }} /></div>
-                </div>
-                <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-5">
-                  <h3 className="font-semibold mb-4">Pilne zadania</h3>
-                  <form onSubmit={handleAddTask} className="flex gap-2 mb-4"><input type="text" value={newTaskText} onChange={(e) => setNewTaskText(e.target.value)} placeholder="Dodaj zadanie..." className="flex-1 bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-amber-500" /><button type="submit" className="bg-amber-600 hover:bg-amber-500 text-zinc-950 font-semibold px-4 py-2 rounded-lg text-sm flex items-center gap-1.5 transition"><Plus className="w-4 h-4" /> Dodaj</button></form>
-                  <div className="space-y-2">{tasks.map((t) => <div key={t.id} className="flex items-center justify-between gap-3 bg-zinc-950/60 border border-zinc-800/80 px-3 py-2.5 rounded-lg"><button onClick={() => toggleTask(t.id)} className="flex items-center gap-2.5 text-left flex-1 text-sm">{t.done ? <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" /> : <Circle className="w-4 h-4 text-zinc-500 shrink-0" />}<span className={t.done ? 'line-through text-zinc-500' : 'text-zinc-200'}>{t.text}</span></button><button onClick={() => deleteTask(t.id)} className="text-zinc-500 hover:text-red-400 transition"><Trash2 className="w-4 h-4" /></button></div>)}</div>
-                </div>
-              </div>
-            )}
-            {tab === 'calculator' && (
-              <div className="space-y-6">
-                <div><h2 className="text-2xl font-bold tracking-tight">Kalkulator wycen</h2><p className="text-sm text-zinc-400">Wymiary miejsca na schody, wybór balustrady i warianty stopni.</p></div>
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                  <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-5 space-y-4">
-                    <div><label className="text-xs text-zinc-400 block mb-1">Klient / Inwestycja</label><input type="text" value={calc.clientName} onChange={(e) => setCalc({ ...calc, clientName: e.target.value })} placeholder="np. Jan Kowalski (Tarnów)" className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-amber-500" /></div>
-                    <div className="bg-zinc-950/70 border border-zinc-800 rounded-xl p-3.5 space-y-3">
-                      <div className="flex items-center justify-between gap-2"><span className="text-xs font-semibold uppercase tracking-wider text-zinc-300">Wymiary miejsca na schody</span><button type="button" onClick={() => setCalc({ ...calc, steps: geometry.suggestedSteps })} className="text-[11px] text-amber-400 hover:text-amber-300 underline underline-offset-2">Sugerowane stopnie: {geometry.suggestedSteps}</button></div>
-                      <div className="grid grid-cols-3 gap-3">
-                        <div><label className="text-xs text-zinc-400 block mb-1">Wys. (cm)</label><input type="number" min="150" max="500" value={calc.floorHeightCm} onChange={(e) => setCalc({ ...calc, floorHeightCm: Number(e.target.value) })} className="w-full bg-zinc-900 border border-zinc-800 rounded-lg px-3 py-2 text-sm" /></div>
-                        <div><label className="text-xs text-zinc-400 block mb-1">Szer. (cm)</label><input type="number" min="50" max="400" value={calc.openingWidthCm} onChange={(e) => setCalc({ ...calc, openingWidthCm: Number(e.target.value) })} className="w-full bg-zinc-900 border border-zinc-800 rounded-lg px-3 py-2 text-sm" /></div>
-                        <div><label className="text-xs text-zinc-400 block mb-1">Dł. (cm)</label><input type="number" min="100" max="900" value={calc.openingLengthCm} onChange={(e) => setCalc({ ...calc, openingLengthCm: Number(e.target.value) })} className="w-full bg-zinc-900 border border-zinc-800 rounded-lg px-3 py-2 text-sm" /></div>
-                      </div>
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-400 pt-1 border-t border-zinc-800/80">
-                        <span>Wys. stopnia: <strong className={geometry.isRiserSteep ? 'text-amber-400' : 'text-emerald-400'}>{geometry.riserCm.toFixed(1)} cm</strong></span>
-                        {geometry.needsTurn && <span className="text-amber-400">Krótki otwór — rozważ zabieg</span>}
-                        {geometry.isNarrow && <span className="text-amber-400">Wąski bieg</span>}
-                      </div>
-                    </div>
-                    <div className="grid grid-cols-2 gap-3">
-                      <div><label className="text-xs text-zinc-400 block mb-1">Typ konstrukcji</label><select value={calc.structure} onChange={(e) => setCalc({ ...calc, structure: e.target.value })} className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-sm"><option value="centralna">Belka centralna</option><option value="zygzak">Blacha zygzak</option><option value="policzkowa">Policzkowe</option></select></div>
-                      <div><label className="text-xs text-zinc-400 block mb-1">Gatunek drewna</label><select value={calc.wood} disabled={calc.woodMode === 'compare_all'} onChange={(e) => setCalc({ ...calc, wood: e.target.value })} className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-sm disabled:opacity-50">{WOOD_OPTIONS.map((w) => <option key={w.id} value={w.id}>{w.label}</option>)}</select></div>
-                    </div>
-                    <div className="space-y-3">
-                      <div className="grid grid-cols-2 gap-2">{[{ id: 'single', label: 'Jeden gatunek' }, { id: 'compare_all', label: 'Wszystkie 3' }].map((m) => <button key={m.id} type="button" onClick={() => setCalc({ ...calc, woodMode: m.id })} className={`px-3 py-2 rounded-lg text-xs font-semibold border transition ${calc.woodMode === m.id ? 'bg-amber-600/20 border-amber-500 text-amber-400' : 'bg-zinc-950 border-zinc-800 text-zinc-400'}`}>{m.label}</button>)}</div>
-                      <div className="grid grid-cols-3 gap-2">{[{ id: 'steel', label: 'Stalowa' }, { id: 'glass', label: 'Szklana' }, { id: 'none', label: 'Brak' }].map((b) => <button key={b.id} type="button" onClick={() => setCalc({ ...calc, balustradeType: b.id })} className={`px-3 py-2 rounded-lg text-xs font-semibold border transition ${calc.balustradeType === b.id ? 'bg-amber-600/20 border-amber-500 text-amber-400' : 'bg-zinc-950 border-zinc-800 text-zinc-400'}`}>{b.label}</button>)}</div>
-                    </div>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                      <div><label className="text-xs text-zinc-400 block mb-1">Stopnie</label><input type="number" min="1" value={calc.steps} onChange={(e) => setCalc({ ...calc, steps: Number(e.target.value) })} className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-sm" /></div>
-                      <div><label className="text-xs text-zinc-400 block mb-1">Balustrada (mb)</label><input type="number" min="0" disabled={calc.balustradeType === 'none'} value={calc.balustradeMeters} onChange={(e) => setCalc({ ...calc, balustradeMeters: Number(e.target.value) })} className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-sm disabled:opacity-50" /></div>
-                      <div><label className="text-xs text-zinc-400 block mb-1">Dojazd (km)</label><input type="number" min="0" value={calc.distanceKm} onChange={(e) => setCalc({ ...calc, distanceKm: Number(e.target.value) })} className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-sm" /></div>
-                      <div><label className="text-xs text-zinc-400 block mb-1">Marża (%)</label><input type="number" min="0" value={calc.marginPercent} onChange={(e) => setCalc({ ...calc, marginPercent: Number(e.target.value) })} className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-sm" /></div>
-                    </div>
-                    <div className="flex gap-2">{[8, 23].map((rate) => <button key={rate} type="button" onClick={() => setCalc({ ...calc, vatRate: rate })} className={`px-4 py-1.5 rounded-lg text-xs font-semibold border transition ${calc.vatRate === rate ? 'bg-amber-600/20 border-amber-500 text-amber-400' : 'bg-zinc-950 border-zinc-800 text-zinc-400'}`}>VAT {rate}%</button>)}</div>
-                  </div>
-                  <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-5 flex flex-col justify-between gap-4">
-                    <div>
-                      {calc.woodMode === 'compare_all' ? (
-                        <div className="space-y-2 mb-4 pb-4 border-b border-zinc-800">{quoteVariants.map((v) => <div key={v.id} className="flex items-center justify-between bg-zinc-950/70 border border-zinc-800/80 rounded-lg px-3 py-2"><span className="text-xs font-medium text-zinc-200">{v.label}</span><div className="text-right"><p className="text-sm font-bold text-amber-400">{v.brutto.toLocaleString('pl-PL')} zł brutto</p><p className="text-[11px] text-zinc-500">{v.netto.toLocaleString('pl-PL')} zł netto</p></div></div>)}</div>
-                      ) : (
-                        <div className="grid grid-cols-2 gap-4 mb-4 pb-4 border-b border-zinc-800"><div><p className="text-xs text-zinc-400">Netto ({quote.label})</p><p className="text-2xl font-bold text-zinc-100">{quote.netto.toLocaleString('pl-PL')} zł</p></div><div><p className="text-xs text-zinc-400">Brutto ({calc.vatRate}% VAT)</p><p className="text-2xl font-bold text-amber-400">{quote.brutto.toLocaleString('pl-PL')} zł</p></div></div>
-                      )}
-                      <textarea readOnly value={quoteMessage} rows={10} className="w-full bg-zinc-950 border border-zinc-800 rounded-lg p-3 text-xs text-zinc-300 leading-relaxed focus:outline-none" />
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      <button onClick={handleCopyQuote} className="flex-1 bg-zinc-800 hover:bg-zinc-700 text-zinc-100 px-4 py-2.5 rounded-lg text-sm font-medium flex items-center justify-center gap-2 transition">{copiedQuote ? <><Check className="w-4 h-4 text-emerald-400" /> Skopiowano</> : <><Copy className="w-4 h-4" /> Kopiuj wiadomość</>}</button>
-                      <button onClick={handleSaveQuoteToKanban} className="flex-1 bg-amber-600 hover:bg-amber-500 text-zinc-950 px-4 py-2.5 rounded-lg text-sm font-semibold transition">Wrzuć na Kanban</button>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
-            {tab === 'kanban' && (
-              <div className="space-y-6">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div><h2 className="text-2xl font-bold tracking-tight">Tablica zleceń</h2><p className="text-sm text-zinc-400">Przesuwaj zlecenia między etapami.</p></div>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <button type="button" onClick={() => setWorkshopFilter('all')} className={`px-2.5 py-1 rounded-lg text-xs border ${workshopFilter === 'all' ? 'bg-amber-600/20 border-amber-500 text-amber-400' : 'bg-zinc-900 border-zinc-800 text-zinc-400'}`}>Wszystkie</button>
-                    {WORKSHOP_STAGES.map((ws) => <button key={ws.id} type="button" onClick={() => setWorkshopFilter(ws.id)} className={`px-2.5 py-1 rounded-lg text-xs border ${workshopFilter === ws.id ? 'bg-amber-600/20 border-amber-500 text-amber-400' : 'bg-zinc-900 border-zinc-800 text-zinc-400'}`}>{ws.short}</button>)}
-                  </div>
-                </div>
-                <form onSubmit={handleAddOrder} className="bg-zinc-900 border border-zinc-800 rounded-xl p-4 grid grid-cols-1 sm:grid-cols-5 gap-2">
-                  <input type="text" placeholder="Klient" value={newOrder.client} onChange={(e) => setNewOrder({ ...newOrder, client: e.target.value })} className="bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-sm" />
-                  <input type="text" placeholder="Miasto" value={newOrder.location} onChange={(e) => setNewOrder({ ...newOrder, location: e.target.value })} className="bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-sm" />
-                  <input type="text" placeholder="Zakres" value={newOrder.title} onChange={(e) => setNewOrder({ ...newOrder, title: e.target.value })} className="bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-sm" />
-                  <input type="number" placeholder="Kwota (zł)" value={newOrder.value} onChange={(e) => setNewOrder({ ...newOrder, value: e.target.value })} className="bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-sm" />
-                  <button type="submit" className="bg-amber-600 hover:bg-amber-500 text-zinc-950 font-semibold rounded-lg px-4 py-2 text-sm flex items-center justify-center gap-1"><Plus className="w-4 h-4" /> Dodaj</button>
-                </form>
-                <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
-                  {STAGES.map((stage, stageIdx) => {
-                    const list = visibleKanbanOrders.filter((o) => o.stage === stage.id);
-                    return (
-                      <div key={stage.id} className={`bg-zinc-900/70 border border-zinc-800 border-t-2 ${stage.color} rounded-xl p-3 flex flex-col gap-2.5 min-h-[260px]`}>
-                        <div className="flex items-center justify-between px-1"><span className="text-xs font-semibold uppercase tracking-wider text-zinc-300">{stage.label}</span><span className="text-xs bg-zinc-800 text-zinc-400 px-2 py-0.5 rounded-full">{list.length}</span></div>
-                        {list.map((order) => {
-                          const ws = WORKSHOP_STAGES.find((w) => w.id === (order.workshopStage || 'material')) || WORKSHOP_STAGES[0];
-                          return (
-                            <div key={order.id} className="bg-zinc-950 border border-zinc-800 rounded-lg p-3 space-y-2">
-                              <div className="flex items-start justify-between gap-2"><p className="text-sm font-semibold text-zinc-100 leading-tight">{order.client}</p>{canManageDecisions && <button onClick={() => deleteOrder(order.id)} className="text-zinc-600 hover:text-red-400"><Trash2 className="w-3.5 h-3.5" /></button>}</div>
-                              <p className="text-xs text-zinc-400">{order.title}</p>
-                              <span className={`inline-block text-[10px] font-medium px-2 py-0.5 rounded-full border ${ws.badge}`}>{ws.short}</span>
-                              {order.decisionNote && <p className="text-[11px] text-amber-300/90 bg-amber-500/10 border border-amber-500/20 rounded px-2 py-1">{order.decisionNote}</p>}
-                              <div className="flex items-center justify-between text-xs pt-1 border-t border-zinc-800/80"><span className="text-amber-400 font-semibold">{Number(order.value).toLocaleString('pl-PL')} zł</span><span className="text-zinc-500">{order.location}</span></div>
-                              <div className="flex justify-between pt-1"><button disabled={stageIdx === 0} onClick={() => moveOrder(order.id, -1)} className="p-1 rounded bg-zinc-900 hover:bg-zinc-800 disabled:opacity-30"><ArrowLeft className="w-3.5 h-3.5" /></button><button disabled={stageIdx === STAGES.length - 1} onClick={() => moveOrder(order.id, 1)} className="p-1 rounded bg-zinc-900 hover:bg-zinc-800 disabled:opacity-30"><ArrowRight className="w-3.5 h-3.5" /></button></div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-            {tab === 'clients' && (
-              <div className="space-y-6">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div><h2 className="text-2xl font-bold tracking-tight">Klienci (CRM)</h2><p className="text-sm text-zinc-400">Kontakty i notatki z inwestycji.</p></div>
-                  <div className="relative w-full sm:w-64"><Search className="w-4 h-4 text-zinc-500 absolute left-3 top-2.5" /><input type="text" value={clientSearch} onChange={(e) => setClientSearch(e.target.value)} placeholder="Szukaj klienta..." className="w-full bg-zinc-900 border border-zinc-800 rounded-lg pl-9 pr-3 py-2 text-sm focus:outline-none focus:border-amber-500" /></div>
-                </div>
-                <form onSubmit={handleAddClient} className="bg-zinc-900 border border-zinc-800 rounded-xl p-4 grid grid-cols-1 sm:grid-cols-5 gap-2">
-                  <input type="text" placeholder="Imię i nazwisko" value={newClient.name} onChange={(e) => setNewClient({ ...newClient, name: e.target.value })} className="bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-sm" />
-                  <input type="text" placeholder="Telefon" value={newClient.phone} onChange={(e) => setNewClient({ ...newClient, phone: e.target.value })} className="bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-sm" />
-                  <input type="text" placeholder="Miasto" value={newClient.city} onChange={(e) => setNewClient({ ...newClient, city: e.target.value })} className="bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-sm" />
-                  <input type="text" placeholder="Notatka" value={newClient.notes} onChange={(e) => setNewClient({ ...newClient, notes: e.target.value })} className="bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-sm" />
-                  <button type="submit" className="bg-amber-600 hover:bg-amber-500 text-zinc-950 font-semibold rounded-lg px-4 py-2 text-sm flex items-center justify-center gap-1"><Plus className="w-4 h-4" /> Dodaj</button>
-                </form>
-                <div className="bg-zinc-900 border border-zinc-800 rounded-xl overflow-x-auto">
-                  <table className="w-full text-sm text-left"><thead className="bg-zinc-950/60 text-zinc-400 text-xs uppercase border-b border-zinc-800"><tr><th className="px-4 py-3">Klient</th><th className="px-4 py-3">Telefon</th><th className="px-4 py-3">Miasto</th><th className="px-4 py-3">Notatki</th></tr></thead><tbody className="divide-y divide-zinc-800/80">{filteredClients.map((c) => <tr key={c.id} className="hover:bg-zinc-800/30"><td className="px-4 py-3 font-medium text-zinc-100">{c.name}</td><td className="px-4 py-3 text-amber-400">{c.phone || '—'}</td><td className="px-4 py-3 text-zinc-300">{c.city || '—'}</td><td className="px-4 py-3 text-zinc-400">{c.notes || '—'}</td></tr>)}</tbody></table>
-                </div>
-              </div>
-            )}
-            {tab === 'roles' && isOwner && (
-              <div className="space-y-6">
-                <div><h2 className="text-2xl font-bold tracking-tight">Użytkownicy i role</h2><p className="text-sm text-zinc-400">Zarządzanie uprawnieniami w tabeli <code className="text-zinc-200">user_roles</code>.</p></div>
-                <form onSubmit={handleSaveRole} className="bg-zinc-900 border border-zinc-800 rounded-xl p-4 grid grid-cols-1 sm:grid-cols-4 gap-2">
-                  <input type="email" required placeholder="Adres e-mail" value={newRoleForm.email} onChange={(e) => setNewRoleForm({ ...newRoleForm, email: e.target.value })} className="bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-sm" />
-                  <input type="text" placeholder="Nazwa" value={newRoleForm.displayName} onChange={(e) => setNewRoleForm({ ...newRoleForm, displayName: e.target.value })} className="bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-sm" />
-                  <select value={newRoleForm.role} onChange={(e) => setNewRoleForm({ ...newRoleForm, role: e.target.value })} className="bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-sm"><option value="owner">owner</option><option value="partner">partner</option><option value="viewer">viewer</option></select>
-                  <button type="submit" className="bg-amber-600 hover:bg-amber-500 text-zinc-950 font-semibold rounded-lg px-4 py-2 text-sm flex items-center justify-center gap-1"><Plus className="w-4 h-4" /> Zapisz rolę</button>
-                </form>
-                {rolesMessage && <p className="text-xs text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-lg px-3 py-2">{rolesMessage}</p>}
-                <div className="bg-zinc-900 border border-zinc-800 rounded-xl overflow-x-auto">
-                  <table className="w-full text-sm text-left"><thead className="bg-zinc-950/60 text-zinc-400 text-xs uppercase border-b border-zinc-800"><tr><th className="px-4 py-3">E-mail</th><th className="px-4 py-3">Nazwa</th><th className="px-4 py-3">Rola</th><th className="px-4 py-3 text-right">Akcje</th></tr></thead><tbody className="divide-y divide-zinc-800/80">{rolesList.map((row) => <tr key={row.id || row.email} className="hover:bg-zinc-800/30"><td className="px-4 py-3 font-medium text-zinc-100">{row.email}</td><td className="px-4 py-3 text-zinc-400">{row.display_name || '—'}</td><td className="px-4 py-3"><select value={row.role} onChange={(e) => handleUpdateRole(row.email, e.target.value)} className="bg-zinc-950 border border-zinc-700 rounded-lg px-2.5 py-1 text-xs text-amber-300"><option value="owner">owner</option><option value="partner">partner</option><option value="viewer">viewer</option></select></td><td className="px-4 py-3 text-right"><button type="button" onClick={() => handleDeleteRole(row.email)} className="text-zinc-500 hover:text-red-400 transition"><Trash2 className="w-4 h-4 inline" /></button></td></tr>)}</tbody></table>
-                </div>
-              </div>
-            )}
-          </>
+      </header>
+
+      {toast && (
+        <div className="fixed bottom-4 right-4 z-50 rounded-xl border border-orange-500/50 bg-zinc-900 px-4 py-2.5 text-xs text-orange-200 shadow-lg">
+          {toast}
+        </div>
+      )}
+
+      <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6">
+        {tab === 'pulpit' && (
+          <PulpitView
+            orders={orders}
+            pipelines={pipelines}
+            onOpenOrder={(o) => setActiveOrderId(o.id)}
+          />
+        )}
+        {tab === 'realizacje' && (
+          <RealizacjeView
+            role={roleInfo.role}
+            orders={orders}
+            clients={clients}
+            pipelines={pipelines}
+            onOpenOrder={(o) => setActiveOrderId(o.id)}
+            onCreateOrder={handleCreateOrder}
+          />
+        )}
+        {tab === 'klienci' && (
+          <KlienciView
+            role={roleInfo.role}
+            clients={clients}
+            orders={orders}
+            onCreateClient={handleCreateClient}
+            onOpenOrder={(o) => setActiveOrderId(o.id)}
+          />
+        )}
+        {tab === 'ustawienia' && (
+          <UzytkownicyUstawieniaView
+            role={roleInfo.role}
+            users={users}
+            pipelines={pipelines}
+            onUpdateUserRole={handleUpdateUserRole}
+            onSavePipelines={handleSavePipelines}
+          />
         )}
       </main>
+
+      <RealizacjaDrawer
+        order={activeOrder}
+        role={roleInfo.role}
+        pipelines={pipelines}
+        pricingItems={pricingItems}
+        photos={photos}
+        files={files}
+        notes={notes}
+        history={history}
+        onClose={() => setActiveOrderId(null)}
+        onSaveSection={handleSaveSection}
+        onSavePricingItems={handleSavePricingItems}
+        onAddNote={handleAddNote}
+        onUploadPhoto={handleUploadPhoto}
+        onDeletePhoto={handleDeletePhoto}
+        onUploadFile={handleUploadFile}
+      />
     </div>
   );
 }
