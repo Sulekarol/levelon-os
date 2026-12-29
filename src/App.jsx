@@ -4,79 +4,137 @@ import {
   ROLES,
   ROLE_LABELS,
   canManageUsers,
+  computeSixWeekClock,
   normalizeRole,
 } from './lib/workflow';
 import { OrdersBoardView } from './components/OrdersBoardView';
 import { OrderDetailDrawer } from './components/OrderDetailDrawer';
 
-function ConfigScreen() {
+// Podmień te dwa komponenty na swoje z wcześniejszego App.jsx (np. DashboardView, StairCalculatorView)
+function DashboardFallback({ orders, tracksByOrderId, onOpenOrder, onGoToCalculator }) {
+  const overdueOrUrgent = useMemo(() => {
+    return orders
+      .map((o) => ({ order: o, clock: computeSixWeekClock(o) }))
+      .filter((x) => x.clock.active)
+      .sort((a, b) => (a.clock.daysRemaining ?? 999) - (b.clock.daysRemaining ?? 999))
+      .slice(0, 6);
+  }, [orders]);
+
+  const activeProductionCount = useMemo(() => {
+    return Object.values(tracksByOrderId).filter((tracks) =>
+      (tracks || []).some((t) => t.status === 'w_trakcie')
+    ).length;
+  }, [tracksByOrderId]);
+
   return (
-    <div className="min-h-screen bg-zinc-950 text-zinc-100 flex items-center justify-center p-4">
-      <div className="max-w-lg w-full rounded-2xl border border-orange-500/40 bg-zinc-900 p-6 space-y-4">
-        <div className="text-xs font-mono uppercase tracking-wider text-orange-400">
-          LEVELON OS — Konfiguracja
+    <div className="space-y-5">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4">
+          <div className="text-xs text-zinc-400">Wszystkie zamówienia</div>
+          <div className="text-2xl font-bold text-zinc-100 mt-1">{orders.length}</div>
         </div>
-        <h1 className="text-xl font-bold">Brak połączenia z backendem Supabase</h1>
-        <p className="text-sm text-zinc-300">
-          Uzupełnij <code className="text-zinc-100">VITE_SUPABASE_URL</code> oraz{' '}
-          <code className="text-zinc-100">VITE_SUPABASE_ANON_KEY</code> w{' '}
-          <code className="text-zinc-100">.env.local</code> i na Vercel, a następnie wykonaj Redeploy.
-        </p>
+        <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4">
+          <div className="text-xs text-zinc-400">W trakcie produkcji (tory)</div>
+          <div className="text-2xl font-bold text-orange-400 mt-1">{activeProductionCount}</div>
+        </div>
+        <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4 flex items-center justify-between">
+          <div>
+            <div className="text-xs text-zinc-400">Szybka wycena</div>
+            <div className="text-sm font-semibold text-zinc-100 mt-1">Kalkulator schodów</div>
+          </div>
+          <button
+            type="button"
+            onClick={onGoToCalculator}
+            className="rounded-lg bg-orange-500 text-zinc-950 font-semibold px-3 py-1.5 text-xs"
+          >
+            Otwórz
+          </button>
+        </div>
+      </div>
+
+      <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4 space-y-3">
+        <h2 className="text-sm font-bold text-zinc-100">Zegar 6 tygodni — najbliższe terminy</h2>
+        <div className="divide-y divide-zinc-800 text-xs">
+          {overdueOrUrgent.map(({ order, clock }) => (
+            <button
+              key={order.id}
+              type="button"
+              onClick={() => onOpenOrder(order.id)}
+              className="w-full py-2.5 flex items-center justify-between gap-3 text-left hover:bg-zinc-950/60 px-2 rounded"
+            >
+              <div>
+                <span className="font-mono text-orange-400 mr-2">{order.order_number}</span>
+                <span className="text-zinc-100 font-medium">{order.client_name}</span>
+                <span className="text-zinc-400 ml-2">· {order.city}</span>
+              </div>
+              <span className={clock.isOverdue ? 'text-red-300 font-semibold' : 'text-orange-200'}>
+                {clock.label}
+              </span>
+            </button>
+          ))}
+          {overdueOrUrgent.length === 0 && (
+            <div className="py-3 text-zinc-500">Brak aktywnych zegarów 6 tygodni.</div>
+          )}
+        </div>
       </div>
     </div>
   );
 }
 
-function LoginScreen({ onLogin, error, loading }) {
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+function CalculatorFallback({ initialDraft, onSendToOrders }) {
+  const [netAmount, setNetAmount] = useState(initialDraft?.quote_amount_net || '24000');
+  const [structureType, setStructureType] = useState(
+    initialDraft?.structure_type || 'Schody na belce centralnej (dąb)'
+  );
+  const [notes, setNotes] = useState(initialDraft?.scope_summary || '');
 
   return (
-    <div className="min-h-screen bg-zinc-950 text-zinc-100 flex items-center justify-center p-4">
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          onLogin(email.trim(), password);
-        }}
-        className="w-full max-w-sm rounded-2xl border border-zinc-800 bg-zinc-900 p-6 space-y-4"
+    <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-5 space-y-4 max-w-2xl">
+      <div className="flex items-center justify-between">
+        <h2 className="text-base font-bold text-zinc-100">Kalkulator wyceny (podmień na swój moduł)</h2>
+        <span className="text-[11px] text-zinc-400">Dostępne dla wszystkich ról</span>
+      </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+        <label className="space-y-1">
+          <span className="text-zinc-400">Rodzaj konstrukcji</span>
+          <input
+            value={structureType}
+            onChange={(e) => setStructureType(e.target.value)}
+            className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-zinc-100"
+          />
+        </label>
+        <label className="space-y-1">
+          <span className="text-zinc-400">Kwota netto (PLN)</span>
+          <input
+            type="number"
+            value={netAmount}
+            onChange={(e) => setNetAmount(e.target.value)}
+            className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-zinc-100"
+          />
+        </label>
+      </div>
+      <label className="block space-y-1 text-xs">
+        <span className="text-zinc-400">Założenia / uwagi do wyceny</span>
+        <textarea
+          rows={3}
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
+          className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-zinc-100"
+        />
+      </label>
+      <button
+        type="button"
+        onClick={() =>
+          onSendToOrders({
+            structure_type: structureType,
+            quote_amount_net: Number(netAmount) || null,
+            scope_summary: notes,
+          })
+        }
+        className="rounded-lg bg-orange-500 text-zinc-950 font-semibold px-4 py-2 text-xs"
       >
-        <div>
-          <div className="text-xs font-mono text-orange-400">LEVELON.PL</div>
-          <h1 className="text-xl font-bold">Logowanie do LEVELON OS</h1>
-        </div>
-        {error && (
-          <div className="rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-200">
-            {error}
-          </div>
-        )}
-        <label className="block space-y-1 text-xs">
-          <span className="text-zinc-400">E-mail</span>
-          <input
-            type="email"
-            required
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
-          />
-        </label>
-        <label className="block space-y-1 text-xs">
-          <span className="text-zinc-400">Hasło</span>
-          <input
-            type="password"
-            required
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
-          />
-        </label>
-        <button
-          type="submit"
-          disabled={loading}
-          className="w-full rounded-lg bg-orange-500 hover:bg-orange-600 disabled:opacity-50 text-zinc-950 font-semibold py-2 text-sm"
-        >
-          {loading ? 'Logowanie...' : 'Zaloguj się'}
-        </button>
-      </form>
+        Utwórz zamówienie z tej wyceny
+      </button>
     </div>
   );
 }
@@ -103,7 +161,11 @@ const STAGE_FIELDS = {
 
 export default function App() {
   if (!isSupabaseConfigured || !supabase) {
-    return <ConfigScreen />;
+    return (
+      <div className="min-h-screen bg-zinc-950 text-zinc-100 flex items-center justify-center p-4 text-sm">
+        Brak konfiguracji Supabase (`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`).
+      </div>
+    );
   }
 
   const [session, setSession] = useState(null);
@@ -111,7 +173,9 @@ export default function App() {
   const [authLoading, setAuthLoading] = useState(true);
   const [authError, setAuthError] = useState('');
 
-  const [topTab, setTopTab] = useState('zamowienia'); // 'zamowienia' | 'uzytkownicy'
+  // 4 główne zakładki aplikacji
+  const [topTab, setTopTab] = useState('pulpit'); // 'pulpit' | 'zamowienia' | 'kalkulator' | 'uzytkownicy'
+  const [calculatorDraft, setCalculatorDraft] = useState(null);
   const [toast, setToast] = useState('');
 
   const [orders, setOrders] = useState([]);
@@ -152,70 +216,46 @@ export default function App() {
     setRoleInfo(data);
   }, []);
 
-  const loadBoardData = useCallback(async (roleValue) => {
-    if (!roleValue) return;
+  const loadBoardData = useCallback(
+    async (roleValue) => {
+      if (!roleValue) return;
+      const [ordersRes, tracksRes] = await Promise.all([
+        supabase.from('zamowienia').select('*').order('updated_at', { ascending: false }),
+        supabase.from('produkcja_etapy').select('*'),
+      ]);
 
-    const [ordersRes, tracksRes] = await Promise.all([
-      supabase.from('zamowienia').select('*').order('updated_at', { ascending: false }),
-      supabase.from('produkcja_etapy').select('*'),
-    ]);
+      if (!ordersRes.error) setOrders(ordersRes.data || []);
 
-    if (ordersRes.error) {
-      showToast(`Błąd pobierania zamówień: ${ordersRes.error.message}`);
-    } else {
-      setOrders(ordersRes.data || []);
-    }
+      const grouped = {};
+      for (const row of tracksRes.data || []) {
+        if (!grouped[row.zamowienie_id]) grouped[row.zamowienie_id] = [];
+        grouped[row.zamowienie_id].push(row);
+      }
+      setTracksByOrderId(grouped);
 
-    const groupedTracks = {};
-    for (const row of tracksRes.data || []) {
-      if (!groupedTracks[row.zamowienie_id]) groupedTracks[row.zamowienie_id] = [];
-      groupedTracks[row.zamowienie_id].push(row);
-    }
-    setTracksByOrderId(groupedTracks);
-
-    if (roleValue === ROLES.ADMIN) {
-      const usersRes = await supabase
-        .from('user_roles')
-        .select('user_id, email, role, is_active')
-        .order('email', { ascending: true });
-      setUsers(usersRes.data || []);
-    } else {
-      setUsers([]);
-    }
-  }, [showToast]);
+      if (roleValue === ROLES.ADMIN) {
+        const usersRes = await supabase
+          .from('user_roles')
+          .select('user_id, email, role, is_active')
+          .order('email', { ascending: true });
+        setUsers(usersRes.data || []);
+      } else {
+        setUsers([]);
+      }
+    },
+    []
+  );
 
   const loadOrderDetails = useCallback(async (orderId) => {
     if (!orderId) return;
-
     const [versionsRes, materialsRes, commentsRes, historyRes, scheduleRes] =
       await Promise.all([
-        supabase
-          .from('wersje_projektu')
-          .select('*')
-          .eq('zamowienie_id', orderId)
-          .order('version_no', { ascending: false }),
-        supabase
-          .from('materialy_zamowienia')
-          .select('*')
-          .eq('zamowienie_id', orderId)
-          .order('planned_delivery_date', { ascending: true }),
-        supabase
-          .from('komentarze_etapu')
-          .select('*')
-          .eq('zamowienie_id', orderId)
-          .order('created_at', { ascending: true }),
-        supabase
-          .from('historia_zmian')
-          .select('*')
-          .eq('zamowienie_id', orderId)
-          .order('created_at', { ascending: false }),
-        supabase
-          .from('zmiany_terminow')
-          .select('*')
-          .eq('zamowienie_id', orderId)
-          .order('created_at', { ascending: false }),
+        supabase.from('wersje_projektu').select('*').eq('zamowienie_id', orderId).order('version_no', { ascending: false }),
+        supabase.from('materialy_zamowienia').select('*').eq('zamowienie_id', orderId).order('planned_delivery_date', { ascending: true }),
+        supabase.from('komentarze_etapu').select('*').eq('zamowienie_id', orderId).order('created_at', { ascending: true }),
+        supabase.from('historia_zmian').select('*').eq('zamowienie_id', orderId).order('created_at', { ascending: false }),
+        supabase.from('zmiany_terminow').select('*').eq('zamowienie_id', orderId).order('created_at', { ascending: false }),
       ]);
-
     setProjectVersions(versionsRes.data || []);
     setMaterials(materialsRes.data || []);
     setComments(commentsRes.data || []);
@@ -231,15 +271,11 @@ export default function App() {
       await loadRole(data.session?.user);
       setAuthLoading(false);
     });
-
-    const { data: listener } = supabase.auth.onAuthStateChange(
-      async (_event, nextSession) => {
-        setSession(nextSession);
-        await loadRole(nextSession?.user);
-        setAuthLoading(false);
-      }
-    );
-
+    const { data: listener } = supabase.auth.onAuthStateChange(async (_e, nextSession) => {
+      setSession(nextSession);
+      await loadRole(nextSession?.user);
+      setAuthLoading(false);
+    });
     return () => {
       active = false;
       listener.subscription.unsubscribe();
@@ -247,27 +283,27 @@ export default function App() {
   }, [loadRole]);
 
   useEffect(() => {
-    if (currentRole) {
-      loadBoardData(currentRole);
-    }
+    if (currentRole) loadBoardData(currentRole);
   }, [currentRole, loadBoardData]);
 
   useEffect(() => {
-    if (activeOrderId) {
-      loadOrderDetails(activeOrderId);
-    }
+    if (activeOrderId) loadOrderDetails(activeOrderId);
   }, [activeOrderId, loadOrderDetails]);
+
+  useEffect(() => {
+    if (topTab === 'uzytkownicy' && !canManageUsers(currentRole)) {
+      setTopTab('pulpit');
+    }
+  }, [topTab, currentRole]);
 
   const usersById = useMemo(
     () => Object.fromEntries(users.map((u) => [u.user_id, u.email])),
     [users]
   );
-
   const activeOrder = useMemo(
     () => orders.find((o) => o.id === activeOrderId) || null,
     [orders, activeOrderId]
   );
-
   const activeOrderTracks = useMemo(
     () => (activeOrderId ? tracksByOrderId[activeOrderId] || [] : []),
     [activeOrderId, tracksByOrderId]
@@ -300,7 +336,6 @@ export default function App() {
       })
       .select()
       .single();
-
     if (error) return showToast(`Błąd tworzenia zamówienia: ${error.message}`);
     showToast(`Utworzono zamówienie ${data.order_number}.`);
     await loadBoardData(currentRole);
@@ -311,14 +346,11 @@ export default function App() {
     const fields = STAGE_FIELDS[stageKey] || [];
     const patch = {};
     const auditRows = [];
-
     for (const field of fields) {
       const oldVal = prevOrder[field] ?? '';
       const rawNew = nextForm[field] ?? '';
-      const newVal =
+      patch[field] =
         field === 'quote_amount_net' && rawNew !== '' ? Number(rawNew) : rawNew === '' ? null : rawNew;
-      patch[field] = newVal;
-
       if (String(oldVal) !== String(rawNew)) {
         auditRows.push({
           zamowienie_id: orderId,
@@ -331,44 +363,26 @@ export default function App() {
         });
       }
     }
-
     const { error } = await supabase.from('zamowienia').update(patch).eq('id', orderId);
-    if (error) return showToast(`Błąd zapisu etapu: ${error.message}`);
-
-    if (auditRows.length > 0) {
-      await supabase.from('historia_zmian').insert(auditRows);
-    }
-
+    if (error) return showToast(`Błąd zapisu: ${error.message}`);
+    if (auditRows.length > 0) await supabase.from('historia_zmian').insert(auditRows);
     showToast('Zapisano etap.');
     await Promise.all([loadBoardData(currentRole), loadOrderDetails(orderId)]);
   }
 
   async function handleAcceptQuote(orderId) {
-    const nowIso = new Date().toISOString();
     const { error } = await supabase
       .from('zamowienia')
       .update({
         quote_status: 'zaakceptowana',
-        quote_accepted_at: nowIso,
+        quote_accepted_at: new Date().toISOString(),
         quote_accepted_by: session.user.id,
         current_stage: 'pomiary',
         stage_status: 'w_toku',
       })
       .eq('id', orderId);
-
     if (error) return showToast(`Błąd akceptacji wyceny: ${error.message}`);
-
-    await supabase.from('historia_zmian').insert({
-      zamowienie_id: orderId,
-      stage_key: 'oczekuje_na_akceptacje',
-      field_name: 'quote_status',
-      old_value: 'oczekuje_na_akceptacje',
-      new_value: 'zaakceptowana',
-      changed_by: session.user.id,
-      changed_by_email: session.user.email,
-    });
-
-    showToast('Wycena zaakceptowana — zamówienie przeszło do Pomiarów.');
+    showToast('Wycena zaakceptowana.');
     await Promise.all([loadBoardData(currentRole), loadOrderDetails(orderId)]);
   }
 
@@ -377,10 +391,8 @@ export default function App() {
       scheduleType === 'target_6w_deadline'
         ? { target_6w_deadline: newValue }
         : { installation_date: newValue };
-
     const { error } = await supabase.from('zamowienia').update(patch).eq('id', orderId);
     if (error) return showToast(`Błąd zmiany terminu: ${error.message}`);
-
     await supabase.from('zmiany_terminow').insert({
       zamowienie_id: orderId,
       schedule_type: scheduleType,
@@ -390,17 +402,6 @@ export default function App() {
       changed_by: session.user.id,
       changed_by_email: session.user.email,
     });
-
-    await supabase.from('historia_zmian').insert({
-      zamowienie_id: orderId,
-      stage_key: scheduleType === 'target_6w_deadline' ? 'projektowanie' : 'montaz',
-      field_name: scheduleType,
-      old_value: oldValue || '',
-      new_value: newValue,
-      changed_by: session.user.id,
-      changed_by_email: session.user.email,
-    });
-
     showToast('Zapisano nowy termin.');
     await Promise.all([loadBoardData(currentRole), loadOrderDetails(orderId)]);
   }
@@ -408,12 +409,8 @@ export default function App() {
   async function handleUploadProjectVersion(orderId, versionNo, file, notes) {
     const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
     const storagePath = `${orderId}/projects/v${versionNo}_${Date.now()}_${safeName}`;
-
-    const { error: upErr } = await supabase.storage
-      .from('levelon-media')
-      .upload(storagePath, file, { upsert: false });
-    if (upErr) return showToast(`Błąd uploadu projektu: ${upErr.message}`);
-
+    const { error: upErr } = await supabase.storage.from('levelon-media').upload(storagePath, file);
+    if (upErr) return showToast(`Błąd uploadu: ${upErr.message}`);
     const { error: dbErr } = await supabase.from('wersje_projektu').insert({
       zamowienie_id: orderId,
       version_no: versionNo,
@@ -422,63 +419,52 @@ export default function App() {
       notes: notes || null,
       created_by: session.user.id,
     });
-    if (dbErr) return showToast(`Błąd zapisu wersji projektu: ${dbErr.message}`);
-
-    showToast(`Dodano wersję projektu v${versionNo}.`);
+    if (dbErr) return showToast(`Błąd zapisu wersji: ${dbErr.message}`);
     await loadOrderDetails(orderId);
   }
 
   async function handleApproveProjectVersion(orderId) {
-    const { error } = await supabase
+    await supabase
       .from('zamowienia')
       .update({
         project_approved_internally_at: new Date().toISOString(),
         project_approved_internally_by: session.user.id,
       })
       .eq('id', orderId);
-    if (error) return showToast(`Błąd akceptacji projektu: ${error.message}`);
-    showToast('Projekt zaakceptowany wewnętrznie.');
     await Promise.all([loadBoardData(currentRole), loadOrderDetails(orderId)]);
   }
 
   async function handleSendProjectToClient(orderId) {
-    const { error } = await supabase
+    await supabase
       .from('zamowienia')
       .update({ project_sent_to_client_at: new Date().toISOString() })
       .eq('id', orderId);
-    if (error) return showToast(`Błąd oznaczenia wysyłki: ${error.message}`);
-    showToast('Oznaczono wysyłkę projektu do inwestora.');
     await Promise.all([loadBoardData(currentRole), loadOrderDetails(orderId)]);
   }
 
   async function handleClientApproveProject(orderId) {
-    const approvedAt = new Date().toISOString();
-    const { error } = await supabase
+    await supabase
       .from('zamowienia')
-      .update({ project_client_approved_at: approvedAt })
+      .update({ project_client_approved_at: new Date().toISOString() })
       .eq('id', orderId);
-    if (error) return showToast(`Błąd akceptacji inwestora: ${error.message}`);
-    showToast('Projekt zaakceptowany przez inwestora — uruchomiono zegar 6 tygodni.');
+    showToast('Uruchomiono zegar 6 tygodni.');
     await Promise.all([loadBoardData(currentRole), loadOrderDetails(orderId)]);
   }
 
   async function handleAddMaterial(orderId, payload) {
-    const { error } = await supabase.from('materialy_zamowienia').insert({
+    await supabase.from('materialy_zamowienia').insert({
       ...payload,
       zamowienie_id: orderId,
       updated_by: session.user.id,
     });
-    if (error) return showToast(`Błąd dodawania materiału: ${error.message}`);
-    showToast('Dodano materiał.');
     await loadOrderDetails(orderId);
   }
 
   async function handleUpdateMaterial(materialId, patch) {
-    const { error } = await supabase
+    await supabase
       .from('materialy_zamowienia')
       .update({ ...patch, updated_by: session.user.id, updated_at: new Date().toISOString() })
       .eq('id', materialId);
-    if (error) return showToast(`Błąd aktualizacji materiału: ${error.message}`);
     if (activeOrderId) await loadOrderDetails(activeOrderId);
   }
 
@@ -497,19 +483,7 @@ export default function App() {
       })
       .eq('zamowienie_id', orderId)
       .eq('track', trackKey);
-
     if (error) return showToast(`Błąd zapisu ${trackKey}: ${error.message}`);
-
-    await supabase.from('historia_zmian').insert({
-      zamowienie_id: orderId,
-      stage_key: trackKey === 'malarnia' ? 'malarnia' : 'produkcja',
-      field_name: `${trackKey}.status`,
-      old_value: '',
-      new_value: trackDraft.status || 'oczekuje',
-      changed_by: session.user.id,
-      changed_by_email: session.user.email,
-    });
-
     showToast(`Zapisano ${trackKey}.`);
     await loadBoardData(currentRole);
   }
@@ -518,23 +492,18 @@ export default function App() {
     const { error } = await supabase.from('komentarze_etapu').insert({
       zamowienie_id: orderId,
       stage_key: stageKey,
-      seq_no: 1, // nadpisywane automatycznie przez trigger trg_assign_comment_seq
+      seq_no: 1,
       body,
       author_id: session.user.id,
       author_email: session.user.email,
     });
-    if (error) return showToast(`Błąd dodawania komentarza: ${error.message}`);
-    showToast('Dodano komentarz.');
+    if (error) return showToast(`Błąd komentarza: ${error.message}`);
     await loadOrderDetails(orderId);
   }
 
   async function handleDeleteComment(commentId) {
-    const { error } = await supabase
-      .from('komentarze_etapu')
-      .delete()
-      .eq('id', commentId);
-    if (error) return showToast(`Błąd usuwania komentarza: ${error.message}`);
-    showToast('Usunięto komentarz.');
+    const { error } = await supabase.from('komentarze_etapu').delete().eq('id', commentId);
+    if (error) return showToast(`Błąd usuwania: ${error.message}`);
     if (activeOrderId) await loadOrderDetails(activeOrderId);
   }
 
@@ -557,7 +526,11 @@ export default function App() {
   }
 
   if (!session || !currentRole) {
-    return <LoginScreen onLogin={handleLogin} error={authError} loading={authLoading} />;
+    return (
+      <div className="min-h-screen bg-zinc-950 text-zinc-100 flex items-center justify-center p-4">
+        <LoginForm onLogin={handleLogin} error={authError} loading={authLoading} />
+      </div>
+    );
   }
 
   return (
@@ -570,31 +543,28 @@ export default function App() {
           </span>
         </div>
 
-        <nav className="flex items-center gap-1">
-          <button
-            type="button"
-            onClick={() => setTopTab('zamowienia')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium ${
-              topTab === 'zamowienia'
-                ? 'bg-orange-500 text-zinc-950 font-semibold'
-                : 'text-zinc-300 hover:bg-zinc-900'
-            }`}
-          >
-            Zamówienia
-          </button>
-          {canManageUsers(currentRole) && (
+        <nav className="flex items-center gap-1 flex-wrap">
+          {[
+            { key: 'pulpit', label: 'Pulpit' },
+            { key: 'zamowienia', label: 'Zamówienia' },
+            { key: 'kalkulator', label: 'Kalkulator' },
+            ...(canManageUsers(currentRole)
+              ? [{ key: 'uzytkownicy', label: 'Użytkownicy' }]
+              : []),
+          ].map((tab) => (
             <button
+              key={tab.key}
               type="button"
-              onClick={() => setTopTab('uzytkownicy')}
+              onClick={() => setTopTab(tab.key)}
               className={`px-3 py-1.5 rounded-lg text-xs font-medium ${
-                topTab === 'uzytkownicy'
+                topTab === tab.key
                   ? 'bg-orange-500 text-zinc-950 font-semibold'
                   : 'text-zinc-300 hover:bg-zinc-900'
               }`}
             >
-              Użytkownicy
+              {tab.label}
             </button>
-          )}
+          ))}
         </nav>
 
         <div className="flex items-center gap-2 text-xs">
@@ -616,6 +586,18 @@ export default function App() {
       )}
 
       <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6">
+        {topTab === 'pulpit' && (
+          <DashboardFallback
+            orders={orders}
+            tracksByOrderId={tracksByOrderId}
+            onOpenOrder={(orderId) => {
+              setTopTab('zamowienia');
+              setActiveOrderId(orderId);
+            }}
+            onGoToCalculator={() => setTopTab('kalkulator')}
+          />
+        )}
+
         {topTab === 'zamowienia' && (
           <OrdersBoardView
             role={currentRole}
@@ -624,6 +606,17 @@ export default function App() {
             usersById={usersById}
             onOpenOrder={(order) => setActiveOrderId(order.id)}
             onCreateOrder={handleCreateOrder}
+          />
+        )}
+
+        {topTab === 'kalkulator' && (
+          <CalculatorFallback
+            initialDraft={calculatorDraft}
+            onSendToOrders={async (draft) => {
+              setCalculatorDraft(draft);
+              setTopTab('zamowienia');
+              showToast('Przeniesiono założenia wyceny — uzupełnij klienta i zapisz zamówienie.');
+            }}
           />
         )}
 
@@ -693,5 +686,57 @@ export default function App() {
         onDeleteComment={handleDeleteComment}
       />
     </div>
+  );
+}
+
+function LoginForm({ onLogin, error, loading }) {
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        onLogin(email.trim(), password);
+      }}
+      className="w-full max-w-sm rounded-2xl border border-zinc-800 bg-zinc-900 p-6 space-y-4"
+    >
+      <div>
+        <div className="text-xs font-mono text-orange-400">LEVELON.PL</div>
+        <h1 className="text-xl font-bold">Logowanie do LEVELON OS</h1>
+      </div>
+      {error && (
+        <div className="rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-200">
+          {error}
+        </div>
+      )}
+      <label className="block space-y-1 text-xs">
+        <span className="text-zinc-400">E-mail</span>
+        <input
+          type="email"
+          required
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
+        />
+      </label>
+      <label className="block space-y-1 text-xs">
+        <span className="text-zinc-400">Hasło</span>
+        <input
+          type="password"
+          required
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
+        />
+      </label>
+      <button
+        type="submit"
+        disabled={loading}
+        className="w-full rounded-lg bg-orange-500 hover:bg-orange-600 disabled:opacity-50 text-zinc-950 font-semibold py-2 text-sm"
+      >
+        {loading ? 'Logowanie...' : 'Zaloguj się'}
+      </button>
+    </form>
   );
 }
