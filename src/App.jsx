@@ -1,34 +1,13 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase, isSupabaseConfigured } from './supabaseClient';
-import { ROLE_LABELS, ROLES, canAccessAdminSettings } from './lib/permissions';
 import {
-  KlienciView,
-  PulpitView,
-  RealizacjeView,
-  UzytkownicyUstawieniaView,
-} from './components/MainViews';
-import { RealizacjaDrawer } from './components/RealizacjaDrawer';
-
-const DEFAULT_PIPELINES = {
-  stal: [
-    { label: 'do ustalenia', sort_order: 1 },
-    { label: 'materiał', sort_order: 2 },
-    { label: 'cięcie', sort_order: 3 },
-    { label: 'spawanie', sort_order: 4 },
-    { label: 'malowanie', sort_order: 5 },
-    { label: 'gotowe', sort_order: 6 },
-    { label: 'montaż', sort_order: 7 },
-  ],
-  drewno: [
-    { label: 'do ustalenia', sort_order: 1 },
-    { label: 'zamówienie', sort_order: 2 },
-    { label: 'cięcie i klejenie', sort_order: 3 },
-    { label: 'szlifowanie', sort_order: 4 },
-    { label: 'wykończenie', sort_order: 5 },
-    { label: 'gotowe', sort_order: 6 },
-    { label: 'montaż', sort_order: 7 },
-  ],
-};
+  ROLES,
+  ROLE_LABELS,
+  canManageUsers,
+  normalizeRole,
+} from './lib/workflow';
+import { OrdersBoardView } from './components/OrdersBoardView';
+import { OrderDetailDrawer } from './components/OrderDetailDrawer';
 
 function ConfigScreen() {
   return (
@@ -39,17 +18,9 @@ function ConfigScreen() {
         </div>
         <h1 className="text-xl font-bold">Brak połączenia z backendem Supabase</h1>
         <p className="text-sm text-zinc-300">
-          Aplikacja nie zapisuje danych lokalnie jako „udawany sukces”, dopóki nie uzupełnisz
-          zmiennych środowiskowych:
-        </p>
-        <pre className="rounded-lg bg-zinc-950 border border-zinc-800 p-3 text-xs text-orange-300 overflow-x-auto">
-{`VITE_SUPABASE_URL=...
-VITE_SUPABASE_ANON_KEY=...`}
-        </pre>
-        <p className="text-xs text-zinc-400">
-          Uzupełnij je w pliku <code className="text-zinc-200">.env.local</code> oraz w{' '}
-          <strong className="text-zinc-200">Vercel → Settings → Environment Variables</strong>, a
-          następnie wykonaj Redeploy.
+          Uzupełnij <code className="text-zinc-100">VITE_SUPABASE_URL</code> oraz{' '}
+          <code className="text-zinc-100">VITE_SUPABASE_ANON_KEY</code> w{' '}
+          <code className="text-zinc-100">.env.local</code> i na Vercel, a następnie wykonaj Redeploy.
         </p>
       </div>
     </div>
@@ -67,7 +38,7 @@ function LoginScreen({ onLogin, error, loading }) {
           e.preventDefault();
           onLogin(email.trim(), password);
         }}
-        className="w-full max-w-sm rounded-2xl border border-zinc-800 bg-zinc-900/90 p-6 space-y-4"
+        className="w-full max-w-sm rounded-2xl border border-zinc-800 bg-zinc-900 p-6 space-y-4"
       >
         <div>
           <div className="text-xs font-mono text-orange-400">LEVELON.PL</div>
@@ -110,6 +81,26 @@ function LoginScreen({ onLogin, error, loading }) {
   );
 }
 
+const STAGE_FIELDS = {
+  wycena: [
+    'client_name',
+    'structure_type',
+    'city',
+    'address',
+    'quote_amount_net',
+    'installation_week',
+    'scope_summary',
+    'initial_notes',
+  ],
+  oczekuje_na_akceptacje: ['quote_amount_net', 'quote_status'],
+  pomiary: ['measurement_notes'],
+  projektowanie: [],
+  zamowienie_materialow: [],
+  produkcja: [],
+  malarnia: [],
+  montaz: ['installation_week', 'installation_date'],
+};
+
 export default function App() {
   if (!isSupabaseConfigured || !supabase) {
     return <ConfigScreen />;
@@ -120,24 +111,26 @@ export default function App() {
   const [authLoading, setAuthLoading] = useState(true);
   const [authError, setAuthError] = useState('');
 
-  const [tab, setTab] = useState('pulpit');
+  const [topTab, setTopTab] = useState('zamowienia'); // 'zamowienia' | 'uzytkownicy'
   const [toast, setToast] = useState('');
-  const [clients, setClients] = useState([]);
+
   const [orders, setOrders] = useState([]);
+  const [tracksByOrderId, setTracksByOrderId] = useState({});
   const [users, setUsers] = useState([]);
-  const [pipelines, setPipelines] = useState(DEFAULT_PIPELINES);
 
   const [activeOrderId, setActiveOrderId] = useState(null);
-  const [pricingItems, setPricingItems] = useState([]);
-  const [photos, setPhotos] = useState([]);
-  const [files, setFiles] = useState([]);
-  const [notes, setNotes] = useState([]);
+  const [projectVersions, setProjectVersions] = useState([]);
+  const [materials, setMaterials] = useState([]);
+  const [comments, setComments] = useState([]);
   const [history, setHistory] = useState([]);
+  const [scheduleChanges, setScheduleChanges] = useState([]);
 
   const showToast = useCallback((msg) => {
     setToast(msg);
     setTimeout(() => setToast(''), 4000);
   }, []);
+
+  const currentRole = normalizeRole(roleInfo?.role);
 
   const loadRole = useCallback(async (user) => {
     if (!user) {
@@ -159,89 +152,75 @@ export default function App() {
     setRoleInfo(data);
   }, []);
 
-  const loadWorkspace = useCallback(async (currentRole) => {
-    if (!currentRole) return;
+  const loadBoardData = useCallback(async (roleValue) => {
+    if (!roleValue) return;
 
-    const [clientsRes, ordersRes, pipesRes] = await Promise.all([
-      supabase.from('klienci').select('*').order('created_at', { ascending: false }),
-      supabase.from('realizacje').select('*').order('updated_at', { ascending: false }),
-      supabase.from('status_pipelines').select('*').order('sort_order', { ascending: true }),
+    const [ordersRes, tracksRes] = await Promise.all([
+      supabase.from('zamowienia').select('*').order('updated_at', { ascending: false }),
+      supabase.from('produkcja_etapy').select('*'),
     ]);
 
-    const clientsList = clientsRes.data || [];
-    const clientMap = Object.fromEntries(clientsList.map((c) => [c.id, c.name]));
-
-    setClients(clientsList);
-    setOrders(
-      (ordersRes.data || []).map((o) => ({
-        ...o,
-        client_name: clientMap[o.client_id] || '',
-      }))
-    );
-
-    if (pipesRes.data && pipesRes.data.length > 0) {
-      const stal = pipesRes.data.filter((p) => p.track === 'stal');
-      const drewno = pipesRes.data.filter((p) => p.track === 'drewno');
-      setPipelines({
-        stal: stal.length ? stal : DEFAULT_PIPELINES.stal,
-        drewno: drewno.length ? drewno : DEFAULT_PIPELINES.drewno,
-      });
+    if (ordersRes.error) {
+      showToast(`Błąd pobierania zamówień: ${ordersRes.error.message}`);
+    } else {
+      setOrders(ordersRes.data || []);
     }
 
-    if (currentRole === ROLES.ADMIN) {
+    const groupedTracks = {};
+    for (const row of tracksRes.data || []) {
+      if (!groupedTracks[row.zamowienie_id]) groupedTracks[row.zamowienie_id] = [];
+      groupedTracks[row.zamowienie_id].push(row);
+    }
+    setTracksByOrderId(groupedTracks);
+
+    if (roleValue === ROLES.ADMIN) {
       const usersRes = await supabase
         .from('user_roles')
-        .select('user_id, email, role, is_active, created_at')
+        .select('user_id, email, role, is_active')
         .order('email', { ascending: true });
       setUsers(usersRes.data || []);
+    } else {
+      setUsers([]);
     }
-  }, []);
+  }, [showToast]);
 
   const loadOrderDetails = useCallback(async (orderId) => {
     if (!orderId) return;
-    const [pricingRes, photosRes, filesRes, notesRes, historyRes] = await Promise.all([
-      supabase
-        .from('wyceny_pozycje')
-        .select('*')
-        .eq('realizacja_id', orderId)
-        .order('sort_order', { ascending: true }),
-      supabase
-        .from('zdjecia_realizacji')
-        .select('*')
-        .eq('realizacja_id', orderId)
-        .order('created_at', { ascending: false }),
-      supabase
-        .from('pliki_realizacji')
-        .select('*')
-        .eq('realizacja_id', orderId)
-        .order('created_at', { ascending: false }),
-      supabase
-        .from('notatki_realizacji')
-        .select('*')
-        .eq('realizacja_id', orderId)
-        .order('created_at', { ascending: false }),
-      supabase
-        .from('historia_zmian')
-        .select('*')
-        .eq('realizacja_id', orderId)
-        .order('created_at', { ascending: false }),
-    ]);
 
-    setPricingItems(pricingRes.data || []);
-    setFiles(filesRes.data || []);
-    setNotes(notesRes.data || []);
+    const [versionsRes, materialsRes, commentsRes, historyRes, scheduleRes] =
+      await Promise.all([
+        supabase
+          .from('wersje_projektu')
+          .select('*')
+          .eq('zamowienie_id', orderId)
+          .order('version_no', { ascending: false }),
+        supabase
+          .from('materialy_zamowienia')
+          .select('*')
+          .eq('zamowienie_id', orderId)
+          .order('planned_delivery_date', { ascending: true }),
+        supabase
+          .from('komentarze_etapu')
+          .select('*')
+          .eq('zamowienie_id', orderId)
+          .order('created_at', { ascending: true }),
+        supabase
+          .from('historia_zmian')
+          .select('*')
+          .eq('zamowienie_id', orderId)
+          .order('created_at', { ascending: false }),
+        supabase
+          .from('zmiany_terminow')
+          .select('*')
+          .eq('zamowienie_id', orderId)
+          .order('created_at', { ascending: false }),
+      ]);
+
+    setProjectVersions(versionsRes.data || []);
+    setMaterials(materialsRes.data || []);
+    setComments(commentsRes.data || []);
     setHistory(historyRes.data || []);
-
-    const rawPhotos = photosRes.data || [];
-    const signedPhotos = await Promise.all(
-      rawPhotos.map(async (p) => {
-        const { data } = await supabase.storage
-          .from('levelon-media')
-          .createSignedUrl(p.storage_path, 3600);
-        return { ...p, preview_url: data?.signedUrl || '' };
-      })
-    );
-    setPhotos(signedPhotos);
+    setScheduleChanges(scheduleRes.data || []);
   }, []);
 
   useEffect(() => {
@@ -253,11 +232,13 @@ export default function App() {
       setAuthLoading(false);
     });
 
-    const { data: listener } = supabase.auth.onAuthStateChange(async (_event, nextSession) => {
-      setSession(nextSession);
-      await loadRole(nextSession?.user);
-      setAuthLoading(false);
-    });
+    const { data: listener } = supabase.auth.onAuthStateChange(
+      async (_event, nextSession) => {
+        setSession(nextSession);
+        await loadRole(nextSession?.user);
+        setAuthLoading(false);
+      }
+    );
 
     return () => {
       active = false;
@@ -266,16 +247,31 @@ export default function App() {
   }, [loadRole]);
 
   useEffect(() => {
-    if (roleInfo?.role) {
-      loadWorkspace(roleInfo.role);
+    if (currentRole) {
+      loadBoardData(currentRole);
     }
-  }, [roleInfo, loadWorkspace]);
+  }, [currentRole, loadBoardData]);
 
   useEffect(() => {
     if (activeOrderId) {
       loadOrderDetails(activeOrderId);
     }
   }, [activeOrderId, loadOrderDetails]);
+
+  const usersById = useMemo(
+    () => Object.fromEntries(users.map((u) => [u.user_id, u.email])),
+    [users]
+  );
+
+  const activeOrder = useMemo(
+    () => orders.find((o) => o.id === activeOrderId) || null,
+    [orders, activeOrderId]
+  );
+
+  const activeOrderTracks = useMemo(
+    () => (activeOrderId ? tracksByOrderId[activeOrderId] || [] : []),
+    [activeOrderId, tracksByOrderId]
+  );
 
   async function handleLogin(email, password) {
     setAuthLoading(true);
@@ -292,213 +288,254 @@ export default function App() {
     await supabase.auth.signOut();
   }
 
-  async function handleCreateClient(payload) {
-    const { error } = await supabase.from('klienci').insert({
-      ...payload,
-      created_by: session.user.id,
-    });
-    if (error) return showToast(`Błąd zapisu klienta: ${error.message}`);
-    showToast('Dodano klienta.');
-    await loadWorkspace(roleInfo.role);
-  }
-
   async function handleCreateOrder(draft) {
     const orderNumber = `LVL-${new Date().getFullYear()}-${String(Date.now()).slice(-4)}`;
     const { data, error } = await supabase
-      .from('realizacje')
+      .from('zamowienia')
       .insert({
         ...draft,
         order_number: orderNumber,
         created_by: session.user.id,
-        lead_user_id: session.user.id,
+        responsible_user_id: session.user.id,
       })
       .select()
       .single();
-    if (error) return showToast(`Błąd tworzenia realizacji: ${error.message}`);
-    showToast(`Utworzono ${data.order_number}.`);
-    await loadWorkspace(roleInfo.role);
+
+    if (error) return showToast(`Błąd tworzenia zamówienia: ${error.message}`);
+    showToast(`Utworzono zamówienie ${data.order_number}.`);
+    await loadBoardData(currentRole);
     setActiveOrderId(data.id);
   }
 
-  async function handleSaveSection(orderId, sectionKey, prevOrder, nextForm) {
-    const allowedFieldsBySection = {
-      basic: ['title', 'scope_summary', 'city', 'address', 'deadline_date', 'status_general'],
-      dimensions: [
-        'floor_height_cm',
-        'opening_width_cm',
-        'opening_length_cm',
-        'slab_thickness_cm',
-        'steps_count',
-        'measurement_notes',
-      ],
-      steel: [
-        'steel_construction',
-        'steel_profiles',
-        'steel_sheets',
-        'steel_balustrade',
-        'steel_finish',
-        'steel_status',
-        'steel_notes',
-      ],
-      wood: [
-        'wood_species',
-        'wood_grade',
-        'wood_thickness_mm',
-        'wood_steps_count',
-        'wood_finish',
-        'wood_protection',
-        'wood_status',
-        'wood_notes',
-      ],
-    };
-
-    const fields = allowedFieldsBySection[sectionKey] || [];
-    const patch = { updated_at: new Date().toISOString() };
+  async function handleSaveOrderStage(orderId, stageKey, prevOrder, nextForm) {
+    const fields = STAGE_FIELDS[stageKey] || [];
+    const patch = {};
     const auditRows = [];
 
     for (const field of fields) {
       const oldVal = prevOrder[field] ?? '';
-      const newVal = nextForm[field] ?? '';
-      patch[field] = newVal === '' ? null : newVal;
-      if (String(oldVal) !== String(newVal)) {
+      const rawNew = nextForm[field] ?? '';
+      const newVal =
+        field === 'quote_amount_net' && rawNew !== '' ? Number(rawNew) : rawNew === '' ? null : rawNew;
+      patch[field] = newVal;
+
+      if (String(oldVal) !== String(rawNew)) {
         auditRows.push({
-          realizacja_id: orderId,
-          changed_by: session.user.id,
-          changed_by_email: session.user.email,
-          section: sectionKey,
+          zamowienie_id: orderId,
+          stage_key: stageKey,
           field_name: field,
           old_value: String(oldVal),
-          new_value: String(newVal),
+          new_value: String(rawNew),
+          changed_by: session.user.id,
+          changed_by_email: session.user.email,
         });
       }
     }
 
-    const { error } = await supabase.from('realizacje').update(patch).eq('id', orderId);
-    if (error) return showToast(`Błąd zapisu (serwer): ${error.message}`);
+    const { error } = await supabase.from('zamowienia').update(patch).eq('id', orderId);
+    if (error) return showToast(`Błąd zapisu etapu: ${error.message}`);
 
     if (auditRows.length > 0) {
       await supabase.from('historia_zmian').insert(auditRows);
     }
 
-    showToast('Zapisano sekcję i dopisano do historii zmian.');
-    await Promise.all([loadWorkspace(roleInfo.role), loadOrderDetails(orderId)]);
+    showToast('Zapisano etap.');
+    await Promise.all([loadBoardData(currentRole), loadOrderDetails(orderId)]);
   }
 
-  async function handleSavePricingItems(orderId, items, summary) {
-    const { error: orderErr } = await supabase
-      .from('realizacje')
-      .update({ ...summary, updated_at: new Date().toISOString() })
+  async function handleAcceptQuote(orderId) {
+    const nowIso = new Date().toISOString();
+    const { error } = await supabase
+      .from('zamowienia')
+      .update({
+        quote_status: 'zaakceptowana',
+        quote_accepted_at: nowIso,
+        quote_accepted_by: session.user.id,
+        current_stage: 'pomiary',
+        stage_status: 'w_toku',
+      })
       .eq('id', orderId);
-    if (orderErr) return showToast(`Błąd zapisu płatności: ${orderErr.message}`);
 
-    await supabase.from('wyceny_pozycje').delete().eq('realizacja_id', orderId);
-    if (items.length > 0) {
-      const rows = items.map((row, idx) => ({
-        realizacja_id: orderId,
-        name: row.name || 'Pozycja',
-        qty: Number(row.qty || 0),
-        unit_price: Number(row.unit_price || 0),
-        sort_order: idx,
-      }));
-      const { error: itemsErr } = await supabase.from('wyceny_pozycje').insert(rows);
-      if (itemsErr) return showToast(`Błąd pozycji wyceny: ${itemsErr.message}`);
-    }
+    if (error) return showToast(`Błąd akceptacji wyceny: ${error.message}`);
 
     await supabase.from('historia_zmian').insert({
-      realizacja_id: orderId,
+      zamowienie_id: orderId,
+      stage_key: 'oczekuje_na_akceptacje',
+      field_name: 'quote_status',
+      old_value: 'oczekuje_na_akceptacje',
+      new_value: 'zaakceptowana',
       changed_by: session.user.id,
       changed_by_email: session.user.email,
-      section: 'pricing',
-      field_name: 'wycena_i_platnosci',
-      old_value: 'poprzednia wycena',
-      new_value: `pozycji: ${items.length}, zaliczka: ${summary.advance_paid}`,
     });
 
-    showToast('Zapisano wycenę i płatności.');
+    showToast('Wycena zaakceptowana — zamówienie przeszło do Pomiarów.');
+    await Promise.all([loadBoardData(currentRole), loadOrderDetails(orderId)]);
+  }
+
+  async function handleUpdateSchedule(orderId, scheduleType, oldValue, newValue, reason) {
+    const patch =
+      scheduleType === 'target_6w_deadline'
+        ? { target_6w_deadline: newValue }
+        : { installation_date: newValue };
+
+    const { error } = await supabase.from('zamowienia').update(patch).eq('id', orderId);
+    if (error) return showToast(`Błąd zmiany terminu: ${error.message}`);
+
+    await supabase.from('zmiany_terminow').insert({
+      zamowienie_id: orderId,
+      schedule_type: scheduleType,
+      old_value: oldValue || null,
+      new_value: newValue,
+      reason,
+      changed_by: session.user.id,
+      changed_by_email: session.user.email,
+    });
+
+    await supabase.from('historia_zmian').insert({
+      zamowienie_id: orderId,
+      stage_key: scheduleType === 'target_6w_deadline' ? 'projektowanie' : 'montaz',
+      field_name: scheduleType,
+      old_value: oldValue || '',
+      new_value: newValue,
+      changed_by: session.user.id,
+      changed_by_email: session.user.email,
+    });
+
+    showToast('Zapisano nowy termin.');
+    await Promise.all([loadBoardData(currentRole), loadOrderDetails(orderId)]);
+  }
+
+  async function handleUploadProjectVersion(orderId, versionNo, file, notes) {
+    const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+    const storagePath = `${orderId}/projects/v${versionNo}_${Date.now()}_${safeName}`;
+
+    const { error: upErr } = await supabase.storage
+      .from('levelon-media')
+      .upload(storagePath, file, { upsert: false });
+    if (upErr) return showToast(`Błąd uploadu projektu: ${upErr.message}`);
+
+    const { error: dbErr } = await supabase.from('wersje_projektu').insert({
+      zamowienie_id: orderId,
+      version_no: versionNo,
+      file_name: file.name,
+      storage_path: storagePath,
+      notes: notes || null,
+      created_by: session.user.id,
+    });
+    if (dbErr) return showToast(`Błąd zapisu wersji projektu: ${dbErr.message}`);
+
+    showToast(`Dodano wersję projektu v${versionNo}.`);
     await loadOrderDetails(orderId);
   }
 
-  async function handleAddNote(orderId, body) {
-    const scope =
-      roleInfo.role === ROLES.STAL
-        ? 'stal'
-        : roleInfo.role === ROLES.DREWNO
-        ? 'drewno'
-        : roleInfo.role === ROLES.BIURO
-        ? 'biuro'
-        : 'ogólne';
-    const { error } = await supabase.from('notatki_realizacji').insert({
-      realizacja_id: orderId,
-      scope,
+  async function handleApproveProjectVersion(orderId) {
+    const { error } = await supabase
+      .from('zamowienia')
+      .update({
+        project_approved_internally_at: new Date().toISOString(),
+        project_approved_internally_by: session.user.id,
+      })
+      .eq('id', orderId);
+    if (error) return showToast(`Błąd akceptacji projektu: ${error.message}`);
+    showToast('Projekt zaakceptowany wewnętrznie.');
+    await Promise.all([loadBoardData(currentRole), loadOrderDetails(orderId)]);
+  }
+
+  async function handleSendProjectToClient(orderId) {
+    const { error } = await supabase
+      .from('zamowienia')
+      .update({ project_sent_to_client_at: new Date().toISOString() })
+      .eq('id', orderId);
+    if (error) return showToast(`Błąd oznaczenia wysyłki: ${error.message}`);
+    showToast('Oznaczono wysyłkę projektu do inwestora.');
+    await Promise.all([loadBoardData(currentRole), loadOrderDetails(orderId)]);
+  }
+
+  async function handleClientApproveProject(orderId) {
+    const approvedAt = new Date().toISOString();
+    const { error } = await supabase
+      .from('zamowienia')
+      .update({ project_client_approved_at: approvedAt })
+      .eq('id', orderId);
+    if (error) return showToast(`Błąd akceptacji inwestora: ${error.message}`);
+    showToast('Projekt zaakceptowany przez inwestora — uruchomiono zegar 6 tygodni.');
+    await Promise.all([loadBoardData(currentRole), loadOrderDetails(orderId)]);
+  }
+
+  async function handleAddMaterial(orderId, payload) {
+    const { error } = await supabase.from('materialy_zamowienia').insert({
+      ...payload,
+      zamowienie_id: orderId,
+      updated_by: session.user.id,
+    });
+    if (error) return showToast(`Błąd dodawania materiału: ${error.message}`);
+    showToast('Dodano materiał.');
+    await loadOrderDetails(orderId);
+  }
+
+  async function handleUpdateMaterial(materialId, patch) {
+    const { error } = await supabase
+      .from('materialy_zamowienia')
+      .update({ ...patch, updated_by: session.user.id, updated_at: new Date().toISOString() })
+      .eq('id', materialId);
+    if (error) return showToast(`Błąd aktualizacji materiału: ${error.message}`);
+    if (activeOrderId) await loadOrderDetails(activeOrderId);
+  }
+
+  async function handleSaveProductionTrack(orderId, trackKey, trackDraft) {
+    const { error } = await supabase
+      .from('produkcja_etapy')
+      .update({
+        status: trackDraft.status || 'oczekuje',
+        responsible_user_id: trackDraft.responsible_user_id || null,
+        started_at: trackDraft.started_at || null,
+        finished_at: trackDraft.finished_at || null,
+        target_date: trackDraft.target_date || null,
+        coating_color: trackDraft.coating_color || null,
+        coating_type: trackDraft.coating_type || null,
+        notes: trackDraft.notes || null,
+      })
+      .eq('zamowienie_id', orderId)
+      .eq('track', trackKey);
+
+    if (error) return showToast(`Błąd zapisu ${trackKey}: ${error.message}`);
+
+    await supabase.from('historia_zmian').insert({
+      zamowienie_id: orderId,
+      stage_key: trackKey === 'malarnia' ? 'malarnia' : 'produkcja',
+      field_name: `${trackKey}.status`,
+      old_value: '',
+      new_value: trackDraft.status || 'oczekuje',
+      changed_by: session.user.id,
+      changed_by_email: session.user.email,
+    });
+
+    showToast(`Zapisano ${trackKey}.`);
+    await loadBoardData(currentRole);
+  }
+
+  async function handleAddComment(orderId, stageKey, body) {
+    const { error } = await supabase.from('komentarze_etapu').insert({
+      zamowienie_id: orderId,
+      stage_key: stageKey,
+      seq_no: 1, // nadpisywane automatycznie przez trigger trg_assign_comment_seq
       body,
       author_id: session.user.id,
+      author_email: session.user.email,
     });
-    if (error) return showToast(`Błąd zapisu notatki: ${error.message}`);
-    showToast('Dodano notatkę.');
+    if (error) return showToast(`Błąd dodawania komentarza: ${error.message}`);
+    showToast('Dodano komentarz.');
     await loadOrderDetails(orderId);
   }
 
-  async function handleUploadPhoto(orderId, filesList, category, description, onProgress) {
-    for (let i = 0; i < filesList.length; i++) {
-      const file = filesList[i];
-      const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
-      const path = `${orderId}/photos/${Date.now()}_${i}_${safeName}`;
-      const mime = file.type || 'application/octet-stream';
-
-      const { error: upErr } = await supabase.storage
-        .from('levelon-media')
-        .upload(path, file, { contentType: mime, upsert: false });
-
-      if (upErr) {
-        showToast(`Nie udało się wysłać ${file.name}: ${upErr.message}`);
-        continue;
-      }
-
-      const { error: dbErr } = await supabase.from('zdjecia_realizacji').insert({
-        realizacja_id: orderId,
-        storage_path: path,
-        mime_type: mime,
-        category,
-        description,
-        uploaded_by: session.user.id,
-      });
-
-      if (dbErr) {
-        showToast(`Błąd zapisu rekordu zdjęcia: ${dbErr.message}`);
-        continue;
-      }
-
-      onProgress?.(Math.round(((i + 1) / filesList.length) * 100));
-    }
-
-    showToast('Zakończono wysyłanie zdjęć.');
-    await loadOrderDetails(orderId);
-  }
-
-  async function handleDeletePhoto(photo) {
-    await supabase.storage.from('levelon-media').remove([photo.storage_path]);
-    const { error } = await supabase.from('zdjecia_realizacji').delete().eq('id', photo.id);
-    if (error) return showToast(`Błąd usuwania zdjęcia: ${error.message}`);
-    showToast('Usunięto zdjęcie.');
-    await loadOrderDetails(photo.realizacja_id);
-  }
-
-  async function handleUploadFile(orderId, file, docType) {
-    const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
-    const path = `${orderId}/files/${Date.now()}_${safeName}`;
-    const { error: upErr } = await supabase.storage.from('levelon-media').upload(path, file);
-    if (upErr) return showToast(`Błąd wysyłania pliku: ${upErr.message}`);
-
-    const { error: dbErr } = await supabase.from('pliki_realizacji').insert({
-      realizacja_id: orderId,
-      doc_type: docType,
-      file_name: file.name,
-      storage_path: path,
-      uploaded_by: session.user.id,
-    });
-    if (dbErr) return showToast(`Błąd zapisu pliku: ${dbErr.message}`);
-    showToast('Dodano dokument.');
-    await loadOrderDetails(orderId);
+  async function handleDeleteComment(commentId) {
+    const { error } = await supabase
+      .from('komentarze_etapu')
+      .delete()
+      .eq('id', commentId);
+    if (error) return showToast(`Błąd usuwania komentarza: ${error.message}`);
+    showToast('Usunięto komentarz.');
+    if (activeOrderId) await loadOrderDetails(activeOrderId);
   }
 
   async function handleUpdateUserRole(userId, nextRole, nextActive) {
@@ -507,20 +544,8 @@ export default function App() {
       .update({ role: nextRole, is_active: nextActive })
       .eq('user_id', userId);
     if (error) return showToast(`Błąd zmiany roli: ${error.message}`);
-    showToast('Zaktualizowano rolę użytkownika.');
-    await loadWorkspace(roleInfo.role);
-  }
-
-  async function handleSavePipelines({ stal, drewno }) {
-    await supabase.from('status_pipelines').delete().in('track', ['stal', 'drewno']);
-    const rows = [
-      ...stal.map((label, idx) => ({ track: 'stal', label, sort_order: idx + 1 })),
-      ...drewno.map((label, idx) => ({ track: 'drewno', label, sort_order: idx + 1 })),
-    ];
-    const { error } = await supabase.from('status_pipelines').insert(rows);
-    if (error) return showToast(`Błąd zapisu pipeline: ${error.message}`);
-    showToast('Zapisano etapy stali i drewna.');
-    await loadWorkspace(roleInfo.role);
+    showToast('Zaktualizowano rolę.');
+    await loadBoardData(currentRole);
   }
 
   if (authLoading) {
@@ -531,11 +556,9 @@ export default function App() {
     );
   }
 
-  if (!session || !roleInfo) {
+  if (!session || !currentRole) {
     return <LoginScreen onLogin={handleLogin} error={authError} loading={authLoading} />;
   }
-
-  const activeOrder = orders.find((o) => o.id === activeOrderId) || null;
 
   return (
     <div className="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col">
@@ -543,32 +566,35 @@ export default function App() {
         <div className="flex items-center gap-3">
           <span className="font-black tracking-wider text-orange-500 text-lg">LEVELON OS</span>
           <span className="text-xs px-2 py-0.5 rounded bg-zinc-900 border border-zinc-800 text-zinc-300">
-            {ROLE_LABELS[roleInfo.role] || roleInfo.role}
+            {ROLE_LABELS[currentRole] || currentRole}
           </span>
         </div>
 
-        <nav className="flex items-center gap-1 overflow-x-auto">
-          {[
-            { id: 'pulpit', label: 'Pulpit' },
-            { id: 'realizacje', label: 'Realizacje' },
-            { id: 'klienci', label: 'Klienci' },
-            ...(canAccessAdminSettings(roleInfo.role)
-              ? [{ id: 'ustawienia', label: 'Użytkownicy i ustawienia' }]
-              : []),
-          ].map((item) => (
+        <nav className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => setTopTab('zamowienia')}
+            className={`px-3 py-1.5 rounded-lg text-xs font-medium ${
+              topTab === 'zamowienia'
+                ? 'bg-orange-500 text-zinc-950 font-semibold'
+                : 'text-zinc-300 hover:bg-zinc-900'
+            }`}
+          >
+            Zamówienia
+          </button>
+          {canManageUsers(currentRole) && (
             <button
-              key={item.id}
               type="button"
-              onClick={() => setTab(item.id)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition ${
-                tab === item.id
+              onClick={() => setTopTab('uzytkownicy')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-medium ${
+                topTab === 'uzytkownicy'
                   ? 'bg-orange-500 text-zinc-950 font-semibold'
                   : 'text-zinc-300 hover:bg-zinc-900'
               }`}
             >
-              {item.label}
+              Użytkownicy
             </button>
-          ))}
+          )}
         </nav>
 
         <div className="flex items-center gap-2 text-xs">
@@ -590,59 +616,81 @@ export default function App() {
       )}
 
       <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6">
-        {tab === 'pulpit' && (
-          <PulpitView
+        {topTab === 'zamowienia' && (
+          <OrdersBoardView
+            role={currentRole}
             orders={orders}
-            pipelines={pipelines}
-            onOpenOrder={(o) => setActiveOrderId(o.id)}
-          />
-        )}
-        {tab === 'realizacje' && (
-          <RealizacjeView
-            role={roleInfo.role}
-            orders={orders}
-            clients={clients}
-            pipelines={pipelines}
-            onOpenOrder={(o) => setActiveOrderId(o.id)}
+            tracksByOrderId={tracksByOrderId}
+            usersById={usersById}
+            onOpenOrder={(order) => setActiveOrderId(order.id)}
             onCreateOrder={handleCreateOrder}
           />
         )}
-        {tab === 'klienci' && (
-          <KlienciView
-            role={roleInfo.role}
-            clients={clients}
-            orders={orders}
-            onCreateClient={handleCreateClient}
-            onOpenOrder={(o) => setActiveOrderId(o.id)}
-          />
-        )}
-        {tab === 'ustawienia' && (
-          <UzytkownicyUstawieniaView
-            role={roleInfo.role}
-            users={users}
-            pipelines={pipelines}
-            onUpdateUserRole={handleUpdateUserRole}
-            onSavePipelines={handleSavePipelines}
-          />
+
+        {topTab === 'uzytkownicy' && canManageUsers(currentRole) && (
+          <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 overflow-x-auto">
+            <table className="w-full text-xs text-left">
+              <thead className="border-b border-zinc-800 text-zinc-400">
+                <tr>
+                  <th className="p-3">E-mail</th>
+                  <th className="p-3">Rola</th>
+                  <th className="p-3">Aktywne</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-zinc-800">
+                {users.map((u) => (
+                  <tr key={u.user_id}>
+                    <td className="p-3 text-zinc-100">{u.email}</td>
+                    <td className="p-3">
+                      <select
+                        value={u.role}
+                        onChange={(e) => handleUpdateUserRole(u.user_id, e.target.value, u.is_active)}
+                        className="rounded border border-zinc-700 bg-zinc-950 px-2 py-1 text-zinc-100"
+                      >
+                        <option value={ROLES.BIURO}>Biuro</option>
+                        <option value={ROLES.WLASCICIEL}>Właściciel</option>
+                        <option value={ROLES.WSPOLNIK}>Wspólnik</option>
+                        <option value={ROLES.ADMIN}>Administrator</option>
+                      </select>
+                    </td>
+                    <td className="p-3">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(u.is_active)}
+                        onChange={(e) => handleUpdateUserRole(u.user_id, u.role, e.target.checked)}
+                      />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </main>
 
-      <RealizacjaDrawer
+      <OrderDetailDrawer
         order={activeOrder}
-        role={roleInfo.role}
-        pipelines={pipelines}
-        pricingItems={pricingItems}
-        photos={photos}
-        files={files}
-        notes={notes}
+        role={currentRole}
+        users={users}
+        projectVersions={projectVersions}
+        materials={materials}
+        productionTracks={activeOrderTracks}
+        comments={comments}
         history={history}
+        scheduleChanges={scheduleChanges}
         onClose={() => setActiveOrderId(null)}
-        onSaveSection={handleSaveSection}
-        onSavePricingItems={handleSavePricingItems}
-        onAddNote={handleAddNote}
-        onUploadPhoto={handleUploadPhoto}
-        onDeletePhoto={handleDeletePhoto}
-        onUploadFile={handleUploadFile}
+        onSaveOrderStage={handleSaveOrderStage}
+        onAcceptQuote={handleAcceptQuote}
+        onUpdateSixWeekDeadline={handleUpdateSchedule}
+        onUploadProjectVersion={handleUploadProjectVersion}
+        onApproveProjectVersion={handleApproveProjectVersion}
+        onSendProjectToClient={handleSendProjectToClient}
+        onClientApproveProject={handleClientApproveProject}
+        onAddMaterial={handleAddMaterial}
+        onUpdateMaterial={handleUpdateMaterial}
+        onSaveProductionTrack={handleSaveProductionTrack}
+        onAddComment={handleAddComment}
+        onDeleteComment={handleDeleteComment}
       />
     </div>
   );
