@@ -28,11 +28,13 @@ export function OrdersBoardView({
   usersById = {},
   onOpenOrder,
   onCreateOrder,
+  initialDraft,
+  onDraftDone,
 }) {
   const [activeTab, setActiveTab] = useState('all');
   const [weldSubFilter, setWeldSubFilter] = useState('all'); // 'all' | 'spawanie' | 'szlifowanie'
   const [search, setSearch] = useState('');
-  const [showCreateForm, setShowCreateForm] = useState(false);
+  const [showCreateForm, setShowCreateForm] = useState(Boolean(initialDraft));
   const [formError, setFormError] = useState('');
   const [draft, setDraft] = useState({
     client_name: '',
@@ -40,10 +42,11 @@ export function OrdersBoardView({
     client_email: '',
     city: '',
     address: '',
-    structure_type: '',
-    scope_summary: '',
+    structure_type: initialDraft?.structure_type || '',
+    scope_summary: initialDraft?.scope_summary || '',
     initial_notes: '',
     installation_date: '',
+    quote_amount_net: initialDraft?.quote_amount_net ?? '',
   });
 
   const canAdd = canCreateOrder(role);
@@ -94,14 +97,17 @@ export function OrdersBoardView({
     }
 
     const week = draft.installation_date ? formatIsoWeek(draft.installation_date) : '';
-    await onCreateOrder({
+    const created = await onCreateOrder({
       ...draft,
+      quote_amount_net: draft.quote_amount_net === '' ? null : Number(draft.quote_amount_net),
       installation_week: week || null,
       installation_date: draft.installation_date || null,
       current_stage: 'wycena',
       stage_status: 'w_toku',
       quote_status: 'robocza',
     });
+    if (!created) return;
+    onDraftDone?.();
 
     setDraft({
       client_name: '',
@@ -113,6 +119,7 @@ export function OrdersBoardView({
       scope_summary: '',
       initial_notes: '',
       installation_date: '',
+      quote_amount_net: '',
     });
     setShowCreateForm(false);
   }
@@ -276,12 +283,23 @@ export function OrdersBoardView({
               placeholder="Wstępne informacje i uwagi"
               className="rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
             />
+            <input
+              type="number"
+              min="0"
+              value={draft.quote_amount_net}
+              onChange={(e) => setDraft({ ...draft, quote_amount_net: e.target.value })}
+              placeholder="Kwota netto (PLN)"
+              className="rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
+            />
           </div>
 
           <div className="flex justify-end gap-2">
             <button
               type="button"
-              onClick={() => setShowCreateForm(false)}
+              onClick={() => {
+                setShowCreateForm(false);
+                onDraftDone?.();
+              }}
               className="rounded-lg border border-zinc-700 px-3 py-1.5 text-sm text-zinc-300"
             >
               Anuluj

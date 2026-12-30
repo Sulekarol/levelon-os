@@ -337,10 +337,48 @@ export default function App() {
       })
       .select()
       .single();
-    if (error) return showToast(`Błąd tworzenia zamówienia: ${error.message}`);
+    if (error) {
+      showToast(`Błąd tworzenia zamówienia: ${error.message}`);
+      return false;
+    }
     showToast(`Utworzono zamówienie ${data.order_number}.`);
     await loadBoardData(currentRole);
     setActiveOrderId(data.id);
+    return true;
+  }
+
+  async function handleAdvanceStage(orderId, fromStage, toStage) {
+    const { data, error } = await supabase
+      .from('zamowienia')
+      .update({ current_stage: toStage })
+      .eq('id', orderId)
+      .eq('current_stage', fromStage)
+      .select('id');
+    if (error) return showToast(`Błąd zmiany etapu: ${error.message}`);
+    if (!data?.length) return showToast('Nie zmieniono etapu — brak uprawnień albo ktoś zmienił go wcześniej.');
+    const { error: histError } = await supabase.from('historia_zmian').insert({
+      zamowienie_id: orderId,
+      stage_key: fromStage,
+      field_name: 'current_stage',
+      old_value: fromStage,
+      new_value: toStage,
+      changed_by: session.user.id,
+      changed_by_email: session.user.email,
+    });
+    showToast(histError ? `Etap zmieniony, ale bez wpisu w historii: ${histError.message}` : 'Przeniesiono do następnego etapu.');
+    await Promise.all([loadBoardData(currentRole), loadOrderDetails(orderId)]);
+  }
+
+  async function handleOpenProjectFile(storagePath) {
+    // okno otwieramy od razu, inaczej telefon zablokuje je jako wyskakujące
+    const win = window.open('', '_blank');
+    const { data, error } = await supabase.storage.from('levelon-media').createSignedUrl(storagePath, 300);
+    if (error) {
+      win?.close();
+      return showToast(`Nie można otworzyć pliku: ${error.message}`);
+    }
+    if (win) win.location.href = data.signedUrl;
+    else window.location.href = data.signedUrl;
   }
 
   async function handleSaveOrderStage(orderId, stageKey, prevOrder, nextForm) {
@@ -425,47 +463,52 @@ export default function App() {
   }
 
   async function handleApproveProjectVersion(orderId) {
-    await supabase
+    const { error } = await supabase
       .from('zamowienia')
       .update({
         project_approved_internally_at: new Date().toISOString(),
         project_approved_internally_by: session.user.id,
       })
       .eq('id', orderId);
+    if (error) return showToast(`Błąd zapisu: ${error.message}`);
     await Promise.all([loadBoardData(currentRole), loadOrderDetails(orderId)]);
   }
 
   async function handleSendProjectToClient(orderId) {
-    await supabase
+    const { error } = await supabase
       .from('zamowienia')
       .update({ project_sent_to_client_at: new Date().toISOString() })
       .eq('id', orderId);
+    if (error) return showToast(`Błąd zapisu: ${error.message}`);
     await Promise.all([loadBoardData(currentRole), loadOrderDetails(orderId)]);
   }
 
   async function handleClientApproveProject(orderId) {
-    await supabase
+    const { error } = await supabase
       .from('zamowienia')
       .update({ project_client_approved_at: new Date().toISOString() })
       .eq('id', orderId);
+    if (error) return showToast(`Błąd zapisu: ${error.message}`);
     showToast('Uruchomiono zegar 6 tygodni.');
     await Promise.all([loadBoardData(currentRole), loadOrderDetails(orderId)]);
   }
 
   async function handleAddMaterial(orderId, payload) {
-    await supabase.from('materialy_zamowienia').insert({
+    const { error } = await supabase.from('materialy_zamowienia').insert({
       ...payload,
       zamowienie_id: orderId,
       updated_by: session.user.id,
     });
+    if (error) return showToast(`Błąd zapisu: ${error.message}`);
     await loadOrderDetails(orderId);
   }
 
   async function handleUpdateMaterial(materialId, patch) {
-    await supabase
+    const { error } = await supabase
       .from('materialy_zamowienia')
       .update({ ...patch, updated_by: session.user.id, updated_at: new Date().toISOString() })
       .eq('id', materialId);
+    if (error) return showToast(`Błąd zapisu: ${error.message}`);
     if (activeOrderId) await loadOrderDetails(activeOrderId);
   }
 
@@ -581,7 +624,7 @@ export default function App() {
       </header>
 
       {toast && (
-        <div className="fixed bottom-4 right-4 z-50 rounded-xl border border-orange-500/50 bg-zinc-900 px-4 py-2.5 text-xs text-orange-200 shadow-lg">
+        <div className="fixed bottom-4 right-4 z-[60] rounded-xl border border-orange-500/50 bg-zinc-900 px-4 py-2.5 text-xs text-orange-200 shadow-lg">
           {toast}
         </div>
       )}
@@ -607,6 +650,8 @@ export default function App() {
             usersById={usersById}
             onOpenOrder={(order) => setActiveOrderId(order.id)}
             onCreateOrder={handleCreateOrder}
+            initialDraft={calculatorDraft}
+            onDraftDone={() => setCalculatorDraft(null)}
           />
         )}
 
@@ -616,7 +661,7 @@ export default function App() {
             onSendToOrders={(draft) => {
               setCalculatorDraft(draft);
               setTopTab('zamowienia');
-              showToast('Przeniesiono wycenę — kliknij "+ Nowe zamówienie (Wycena)" i uzupełnij klienta.');
+              showToast('Przeniesiono wycenę — uzupełnij dane klienta i zapisz.');
             }}
           />
         )}
@@ -685,6 +730,8 @@ export default function App() {
         onSaveProductionTrack={handleSaveProductionTrack}
         onAddComment={handleAddComment}
         onDeleteComment={handleDeleteComment}
+        onAdvanceStage={handleAdvanceStage}
+        onOpenProjectFile={handleOpenProjectFile}
       />
     </div>
   );

@@ -56,6 +56,8 @@ export function OrderDetailDrawer({
   onSaveProductionTrack,
   onAddComment,
   onDeleteComment,
+  onAdvanceStage,
+  onOpenProjectFile,
 }) {
   const normalizedRole = normalizeRole(role);
   const [selectedStage, setSelectedStage] = useState('wycena');
@@ -134,6 +136,14 @@ export function OrderDetailDrawer({
   );
 
   if (!order) return null;
+
+  const stageIndex = ORDER_STAGES.findIndex((s) => s.key === order.current_stage);
+  const nextStage = stageIndex >= 0 ? ORDER_STAGES[stageIndex + 1] : null;
+  // z akceptacji wyceny przechodzi się przyciskiem "Zaakceptuj wycenę"
+  const canAdvance =
+    nextStage &&
+    order.current_stage !== 'oczekuje_na_akceptacje' &&
+    canEditStage(normalizedRole, order.current_stage);
 
   const clock = computeSixWeekClock(form);
   const installWeek = form.installation_week || formatIsoWeek(form.installation_date);
@@ -317,6 +327,22 @@ export function OrderDetailDrawer({
             <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-200">
               {feedback}
             </div>
+          )}
+
+          {canAdvance && (
+            <button
+              type="button"
+              onClick={() =>
+                confirmLeave(() => {
+                  if (window.confirm(`Przenieść zamówienie do etapu „${nextStage.label}”?`)) {
+                    onAdvanceStage(order.id, order.current_stage, nextStage.key);
+                  }
+                })
+              }
+              className="w-full rounded-lg border border-orange-500/50 bg-orange-500/15 text-orange-200 px-4 py-2.5 text-sm font-semibold"
+            >
+              Dalej: {nextStage.label} →
+            </button>
           )}
 
           {/* Osoby odpowiedzialne i terminy */}
@@ -599,8 +625,15 @@ export function OrderDetailDrawer({
                       <span className="text-zinc-100 font-medium">{v.file_name}</span>
                       <div className="text-zinc-400 mt-0.5">{v.notes || 'Brak uwag'}</div>
                     </div>
-                    <div className="text-zinc-500">
-                      {String(v.created_at || '').slice(0, 16).replace('T', ' ')}
+                    <div className="flex items-center gap-3 text-zinc-500">
+                      <span>{String(v.created_at || '').slice(0, 16).replace('T', ' ')}</span>
+                      <button
+                        type="button"
+                        onClick={() => onOpenProjectFile(v.storage_path)}
+                        className="rounded-lg border border-zinc-700 px-3 py-1.5 text-orange-400"
+                      >
+                        Otwórz
+                      </button>
                     </div>
                   </div>
                 ))}
