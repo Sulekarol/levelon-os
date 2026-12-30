@@ -82,16 +82,12 @@ function DashboardFallback({ orders, tracksByOrderId, onOpenOrder, onGoToCalcula
   );
 }
 
-{topTab === 'kalkulator' && (
-  <StairCalculatorView
-    initialDraft={calculatorDraft}
-    onSendToOrders={(draft) => {
-      setCalculatorDraft(draft);
-      setTopTab('zamowienia');
-      showToast('Przeniesiono wycenę — kliknij "+ Nowe zamówienie (Wycena)" i uzupełnij klienta.');
-    }}
-  />
-)}
+function CalculatorFallback({ initialDraft, onSendToOrders }) {
+  const [netAmount, setNetAmount] = useState(initialDraft?.quote_amount_net || '24000');
+  const [structureType, setStructureType] = useState(
+    initialDraft?.structure_type || 'Schody na belce centralnej (dąb)'
+  );
+  const [notes, setNotes] = useState(initialDraft?.scope_summary || '');
 
   return (
     <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-5 space-y-4 max-w-2xl">
@@ -614,13 +610,13 @@ export default function App() {
           />
         )}
 
-        {topTab === 'kalkulator' && (
-          <CalculatorFallback
+       {topTab === 'kalkulator' && (
+          <StairCalculatorView
             initialDraft={calculatorDraft}
-            onSendToOrders={async (draft) => {
+            onSendToOrders={(draft) => {
               setCalculatorDraft(draft);
               setTopTab('zamowienia');
-              showToast('Przeniesiono założenia wyceny — uzupełnij klienta i zapisz zamówienie.');
+              showToast('Przeniesiono wycenę — kliknij "+ Nowe zamówienie (Wycena)" i uzupełnij klienta.');
             }}
           />
         )}
