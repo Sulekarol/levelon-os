@@ -9,6 +9,7 @@ import {
 } from './lib/workflow';
 import { OrdersBoardView } from './components/OrdersBoardView';
 import { OrderDetailDrawer } from './components/OrderDetailDrawer';
+import { StairCalculatorView } from './components/StairCalculatorView';
 
 // Podmień te dwa komponenty na swoje z wcześniejszego App.jsx (np. DashboardView, StairCalculatorView)
 function DashboardFallback({ orders, tracksByOrderId, onOpenOrder, onGoToCalculator }) {
@@ -81,12 +82,16 @@ function DashboardFallback({ orders, tracksByOrderId, onOpenOrder, onGoToCalcula
   );
 }
 
-function CalculatorFallback({ initialDraft, onSendToOrders }) {
-  const [netAmount, setNetAmount] = useState(initialDraft?.quote_amount_net || '24000');
-  const [structureType, setStructureType] = useState(
-    initialDraft?.structure_type || 'Schody na belce centralnej (dąb)'
-  );
-  const [notes, setNotes] = useState(initialDraft?.scope_summary || '');
+{topTab === 'kalkulator' && (
+  <StairCalculatorView
+    initialDraft={calculatorDraft}
+    onSendToOrders={(draft) => {
+      setCalculatorDraft(draft);
+      setTopTab('zamowienia');
+      showToast('Przeniesiono wycenę — kliknij "+ Nowe zamówienie (Wycena)" i uzupełnij klienta.');
+    }}
+  />
+)}
 
   return (
     <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-5 space-y-4 max-w-2xl">
