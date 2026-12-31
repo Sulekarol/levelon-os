@@ -6,6 +6,7 @@ import {
   PRODUCTION_TRACKS,
   canAcceptQuote,
   canAddComment,
+  canDeleteOrder,
   canDeleteComment,
   canEditProductionTrack,
   canEditStage,
@@ -13,6 +14,7 @@ import {
   formatIsoWeek,
   getStageEditorHint,
   normalizeRole,
+  PLACEHOLDER_CLIENT,
   ROLES,
 } from '../lib/workflow';
 
@@ -58,6 +60,9 @@ export function OrderDetailDrawer({
   onDeleteComment,
   onAdvanceStage,
   onOpenProjectFile,
+  onDeleteOrder,
+  onListFiles,
+  onUploadFiles,
 }) {
   const normalizedRole = normalizeRole(role);
   const [selectedStage, setSelectedStage] = useState('wycena');
@@ -134,6 +139,31 @@ export function OrderDetailDrawer({
         .sort((a, b) => Number(a.seq_no || 0) - Number(b.seq_no || 0)),
     [comments, selectedStage]
   );
+
+  const [files, setFiles] = useState([]);
+  const [uploading, setUploading] = useState(false);
+  const orderId = order?.id;
+
+  useEffect(() => {
+    let active = true;
+    setFiles([]);
+    if (orderId) onListFiles(orderId).then((list) => active && setFiles(list));
+    return () => {
+      active = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [orderId]);
+
+  async function handleFilesPicked(e) {
+    const input = e.target;
+    const picked = Array.from(input.files || []);
+    if (!picked.length) return;
+    setUploading(true);
+    await onUploadFiles(order.id, picked);
+    setFiles(await onListFiles(order.id));
+    setUploading(false);
+    input.value = '';
+  }
 
   if (!order) return null;
 
@@ -259,7 +289,7 @@ export function OrderDetailDrawer({
               {form.client_name} — {form.structure_type}
             </h2>
             <p className="text-xs text-zinc-400">
-              {form.city}, {form.address} · Tel.: {form.client_phone || '—'} · E-mail:{' '}
+              {[form.city, form.address].filter(Boolean).join(', ') || 'Brak adresu'} · Tel.: {form.client_phone || '—'} · E-mail:{' '}
               {form.client_email || '—'}
             </p>
           </div>
@@ -400,6 +430,32 @@ export function OrderDetailDrawer({
             </div>
           </div>
 
+          <section className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-4 space-y-2">
+            <h3 className="text-sm font-bold text-zinc-100">Zdjęcia i pliki ({files.length})</h3>
+            <label className="block text-center rounded-lg border border-dashed border-orange-500/50 py-3 text-sm text-orange-300 cursor-pointer">
+              {uploading ? 'Wysyłam…' : '+ Dodaj zdjęcia lub Excel'}
+              <input
+                type="file"
+                multiple
+                accept="image/*,.xlsx,.xls,.csv,.pdf"
+                disabled={uploading}
+                onChange={handleFilesPicked}
+                className="hidden"
+              />
+            </label>
+            {files.map((f) => (
+              <button
+                key={f.path}
+                type="button"
+                onClick={() => onOpenProjectFile(f.path)}
+                className="w-full flex justify-between gap-3 rounded-lg border border-zinc-800 px-3 py-2 text-left text-xs text-zinc-200"
+              >
+                <span className="break-all">{f.name}</span>
+                <span className="text-orange-400 shrink-0">Otwórz</span>
+              </button>
+            ))}
+          </section>
+
           {/* 1. Wycena */}
           {selectedStage === 'wycena' && (
             <form onSubmit={handleSaveStageForm} className="space-y-4">
@@ -407,13 +463,25 @@ export function OrderDetailDrawer({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
                 <InputField
                   label="Klient"
-                  value={form.client_name}
+                  value={form.client_name === PLACEHOLDER_CLIENT ? '' : form.client_name}
                   disabled={!canEditSelectedStage}
                   onChange={(v) => {
                     setForm({ ...form, client_name: v });
                     setDirty(true);
                   }}
                 />
+                {['client_phone', 'client_email'].map((key) => (
+                  <InputField
+                    key={key}
+                    label={key === 'client_phone' ? 'Telefon' : 'E-mail'}
+                    value={form[key] || ''}
+                    disabled={!canEditSelectedStage}
+                    onChange={(v) => {
+                      setForm({ ...form, [key]: v });
+                      setDirty(true);
+                    }}
+                  />
+                ))}
                 <InputField
                   label="Rodzaj konstrukcji"
                   value={form.structure_type}
@@ -1093,6 +1161,16 @@ export function OrderDetailDrawer({
               )}
             </div>
           </section>
+
+          {canDeleteOrder(order) && (
+            <button
+              type="button"
+              onClick={() => onDeleteOrder(order)}
+              className="w-full rounded-lg border border-red-500/50 text-red-300 py-2.5 text-sm"
+            >
+              Usuń zamówienie
+            </button>
+          )}
 
           {/* Rejestr zmian terminów i historia zmian */}
           <section className="grid grid-cols-1 lg:grid-cols-2 gap-4">

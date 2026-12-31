@@ -3,6 +3,8 @@ import {
   PRODUCTION_TRACKS,
   STAGE_TABS,
   canCreateOrder,
+  canDeleteOrder,
+  isOrderIncomplete,
   computeSixWeekClock,
   formatIsoWeek,
   isOrderInTab,
@@ -28,13 +30,12 @@ export function OrdersBoardView({
   usersById = {},
   onOpenOrder,
   onCreateOrder,
-  initialDraft,
-  onDraftDone,
+  onDeleteOrder,
 }) {
   const [activeTab, setActiveTab] = useState('all');
   const [weldSubFilter, setWeldSubFilter] = useState('all'); // 'all' | 'spawanie' | 'szlifowanie'
   const [search, setSearch] = useState('');
-  const [showCreateForm, setShowCreateForm] = useState(Boolean(initialDraft));
+  const [showCreateForm, setShowCreateForm] = useState(false);
   const [formError, setFormError] = useState('');
   const [draft, setDraft] = useState({
     client_name: '',
@@ -42,11 +43,11 @@ export function OrdersBoardView({
     client_email: '',
     city: '',
     address: '',
-    structure_type: initialDraft?.structure_type || '',
-    scope_summary: initialDraft?.scope_summary || '',
+    structure_type: '',
+    scope_summary: '',
     initial_notes: '',
     installation_date: '',
-    quote_amount_net: initialDraft?.quote_amount_net ?? '',
+    quote_amount_net: '',
   });
 
   const canAdd = canCreateOrder(role);
@@ -97,9 +98,10 @@ export function OrdersBoardView({
     }
 
     const week = draft.installation_date ? formatIsoWeek(draft.installation_date) : '';
+    const { quote_amount_net: amount, ...fields } = draft;
     const created = await onCreateOrder({
-      ...draft,
-      quote_amount_net: draft.quote_amount_net === '' ? null : Number(draft.quote_amount_net),
+      ...fields,
+      ...(amount === '' ? {} : { quote_amount_net: Number(amount) }),
       installation_week: week || null,
       installation_date: draft.installation_date || null,
       current_stage: 'wycena',
@@ -107,7 +109,6 @@ export function OrdersBoardView({
       quote_status: 'robocza',
     });
     if (!created) return;
-    onDraftDone?.();
 
     setDraft({
       client_name: '',
@@ -296,10 +297,7 @@ export function OrdersBoardView({
           <div className="flex justify-end gap-2">
             <button
               type="button"
-              onClick={() => {
-                setShowCreateForm(false);
-                onDraftDone?.();
-              }}
+              onClick={() => setShowCreateForm(false)}
               className="rounded-lg border border-zinc-700 px-3 py-1.5 text-sm text-zinc-300"
             >
               Anuluj
@@ -325,12 +323,14 @@ export function OrdersBoardView({
           const responsible = usersById[order.responsible_user_id] || 'Nie przypisano';
           const installWeek = order.installation_week || formatIsoWeek(order.installation_date);
 
+          const incomplete = isOrderIncomplete(order);
+
           return (
+            <div key={order.id} className="flex flex-col gap-2">
             <button
-              key={order.id}
               type="button"
               onClick={() => onOpenOrder(order)}
-              className="text-left rounded-xl border border-zinc-800 hover:border-orange-500/60 bg-zinc-900/80 p-4 space-y-3 transition flex flex-col justify-between"
+              className="flex-1 text-left rounded-xl border border-zinc-800 hover:border-orange-500/60 bg-zinc-900/80 p-4 space-y-3 transition flex flex-col justify-between"
             >
               <div className="space-y-2">
                 <div className="flex items-start justify-between gap-2">
@@ -340,7 +340,7 @@ export function OrdersBoardView({
                       {order.client_name || order.title}
                     </div>
                     <div className="text-xs text-zinc-400">
-                      {order.city} · {order.address}
+                      {[order.city, order.address].filter(Boolean).join(' · ')}
                     </div>
                   </div>
                   <span className="text-[11px] px-2 py-0.5 rounded bg-zinc-800 text-zinc-200 shrink-0">
@@ -398,6 +398,32 @@ export function OrdersBoardView({
                 </div>
               </div>
             </button>
+              {incomplete && (
+                <div className="rounded-xl border border-amber-500/50 bg-amber-500/10 p-3 space-y-2">
+                  <div className="text-xs font-semibold text-amber-200">
+                    Do uzupełnienia · {Number(order.quote_amount_net || 0).toLocaleString('pl-PL')} zł netto
+                  </div>
+                  <div className="flex gap-2 text-xs">
+                    <button
+                      type="button"
+                      onClick={() => onOpenOrder(order)}
+                      className="flex-1 rounded-lg bg-orange-500 text-zinc-950 font-semibold py-2"
+                    >
+                      Uzupełnij dane
+                    </button>
+                    {canDeleteOrder(order) && (
+                      <button
+                        type="button"
+                        onClick={() => onDeleteOrder(order)}
+                        className="rounded-lg border border-red-500/50 text-red-300 px-4 py-2"
+                      >
+                        Usuń
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
           );
         })}
       </div>

@@ -233,3 +233,14 @@ export function formatIsoWeek(dateInput) {
   const weekNo = Math.ceil((((utc - yearStart) / 86400000) + 1) / 7);
   return `${utc.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
 }
+
+export const PLACEHOLDER_CLIENT = 'Klient (do uzupełnienia)';
+
+export function isOrderIncomplete(order) {
+  return !order?.client_name || order.client_name === PLACEHOLDER_CLIENT || !order.city || !order.address;
+}
+
+// usuwać można tylko przed akceptacją wyceny
+export function canDeleteOrder(order) {
+  return ['wycena', 'oczekuje_na_akceptacje'].includes(order?.current_stage) && !order.quote_accepted_at;
+}

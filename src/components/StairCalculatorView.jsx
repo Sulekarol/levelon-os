@@ -26,7 +26,8 @@ const COATING_TYPES = [
   { key: 'surowa', label: 'Stal surowa (bez malowania)', multiplier: 0.9 },
 ];
 
-export function StairCalculatorView({ initialDraft, onSendToOrders }) {
+export function StairCalculatorView({ onSendToOrders }) {
+  const [sending, setSending] = useState(false);
   const [stepsCount, setStepsCount] = useState(16);
   const [structureKey, setStructureKey] = useState('belka_centralna');
   const [woodKey, setWoodKey] = useState('dab_rustykalny');
@@ -38,7 +39,7 @@ export function StairCalculatorView({ initialDraft, onSendToOrders }) {
   const [distanceKm, setDistanceKm] = useState(40);
   const [marginPct, setMarginPct] = useState(25);
   const [vatRate, setVatRate] = useState(8); // 8% budownictwo mieszkaniowe / 23% standard
-  const [notes, setNotes] = useState(initialDraft?.scope_summary || '');
+  const [notes, setNotes] = useState('');
 
   const calc = useMemo(() => {
     const steps = Math.max(1, Number(stepsCount) || 0);
@@ -95,7 +96,7 @@ export function StairCalculatorView({ initialDraft, onSendToOrders }) {
     vatRate,
   ]);
 
-  function handleTransfer() {
+  async function handleTransfer() {
     const scopeParts = [
       `${stepsCount} stopni${windersCount > 0 ? ` (w tym ${windersCount} zabieg.)` : ''}`,
       `Konstrukcja: ${calc.structureLabel}`,
@@ -107,11 +108,13 @@ export function StairCalculatorView({ initialDraft, onSendToOrders }) {
       notes.trim() ? `Uwagi: ${notes.trim()}` : null,
     ].filter(Boolean);
 
-    onSendToOrders?.({
+    setSending(true);
+    await onSendToOrders({
       structure_type: `${calc.structureLabel} — ${calc.woodLabel}`,
       quote_amount_net: calc.netTotal,
       scope_summary: scopeParts.join(' | '),
     });
+    setSending(false);
   }
 
   return (
@@ -325,9 +328,10 @@ export function StairCalculatorView({ initialDraft, onSendToOrders }) {
           <button
             type="button"
             onClick={handleTransfer}
+            disabled={sending}
             className="w-full rounded-lg bg-orange-500 hover:bg-orange-600 text-zinc-950 font-semibold py-2.5 text-xs transition"
           >
-            Przenieś wycenę do nowego zamówienia →
+            {sending ? 'Dodaję…' : 'Dodaj do zamówień'}
           </button>
         </div>
       </div>

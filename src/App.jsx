@@ -5,6 +5,7 @@ import {
   ROLE_LABELS,
   canManageUsers,
   computeSixWeekClock,
+  PLACEHOLDER_CLIENT,
   normalizeRole,
 } from './lib/workflow';
 import { OrdersBoardView } from './components/OrdersBoardView';
@@ -143,6 +144,8 @@ function CalculatorFallback({ initialDraft, onSendToOrders }) {
 const STAGE_FIELDS = {
   wycena: [
     'client_name',
+    'client_phone',
+    'client_email',
     'structure_type',
     'city',
     'address',
@@ -176,7 +179,6 @@ export default function App() {
 
   // 4 główne zakładki aplikacji
   const [topTab, setTopTab] = useState('pulpit'); // 'pulpit' | 'zamowienia' | 'kalkulator' | 'uzytkownicy'
-  const [calculatorDraft, setCalculatorDraft] = useState(null);
   const [toast, setToast] = useState('');
 
   const [orders, setOrders] = useState([]);
@@ -381,6 +383,70 @@ export default function App() {
     else window.location.href = data.signedUrl;
   }
 
+  async function handleCreateFromCalculator(draft) {
+    const { data, error } = await supabase
+      .from('zamowienia')
+      .insert({
+        ...draft,
+        client_name: PLACEHOLDER_CLIENT,
+        city: '',
+        address: '',
+        current_stage: 'wycena',
+        stage_status: 'w_toku',
+        quote_status: 'robocza',
+        order_number: `LVL-${new Date().getFullYear()}-${String(Date.now()).slice(-4)}`,
+        created_by: session.user.id,
+        responsible_user_id: session.user.id,
+      })
+      .select()
+      .single();
+    if (error) return showToast(`Błąd dodawania wyceny: ${error.message}`);
+    await loadBoardData(currentRole);
+    setTopTab('zamowienia');
+    showToast(`Dodano ${data.order_number} — uzupełnij dane albo usuń.`);
+  }
+
+  async function handleDeleteOrder(order) {
+    if (!window.confirm(`Usunąć zamówienie ${order.order_number}? Tego nie da się cofnąć.`)) return;
+    const { data, error } = await supabase.from('zamowienia').delete().eq('id', order.id).select('id');
+    if (error) return showToast(`Błąd usuwania: ${error.message}`);
+    if (!data?.length) return showToast('Nie usunięto — baza nie daje takiego uprawnienia.');
+    setActiveOrderId(null);
+    showToast('Usunięto zamówienie.');
+    await loadBoardData(currentRole);
+  }
+
+  async function handleListFiles(orderId) {
+    const { data, error } = await supabase.storage
+      .from('levelon-media')
+      .list(`${orderId}/files`, { sortBy: { column: 'created_at', order: 'desc' } });
+    if (error) {
+      showToast(`Błąd listy plików: ${error.message}`);
+      return [];
+    }
+    return data.map((f) => ({
+      path: `${orderId}/files/${f.name}`,
+      name: f.name.replace(/^\d+_/, ''),
+    }));
+  }
+
+  async function handleUploadFiles(orderId, files) {
+    for (const [i, file] of files.entries()) {
+      // Storage nie przyjmuje polskich znaków w nazwie
+      const safeName = file.name
+        .replace(/ł/g, 'l')
+        .replace(/Ł/g, 'L')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-zA-Z0-9._-]/g, '_');
+      const { error } = await supabase.storage
+        .from('levelon-media')
+        .upload(`${orderId}/files/${Date.now() + i}_${safeName}`, file);
+      if (error) return showToast(`Nie dodano ${file.name}: ${error.message}`);
+    }
+    showToast('Dodano pliki.');
+  }
+
   async function handleSaveOrderStage(orderId, stageKey, prevOrder, nextForm) {
     const fields = STAGE_FIELDS[stageKey] || [];
     const patch = {};
@@ -388,8 +454,13 @@ export default function App() {
     for (const field of fields) {
       const oldVal = prevOrder[field] ?? '';
       const rawNew = nextForm[field] ?? '';
+      const keepEmpty = ['client_phone', 'client_email', 'city', 'address'].includes(field);
       patch[field] =
-        field === 'quote_amount_net' && rawNew !== '' ? Number(rawNew) : rawNew === '' ? null : rawNew;
+        field === 'quote_amount_net' && rawNew !== ''
+          ? Number(rawNew)
+          : rawNew === '' && !keepEmpty
+            ? null
+            : rawNew;
       if (String(oldVal) !== String(rawNew)) {
         auditRows.push({
           zamowienie_id: orderId,
@@ -650,20 +721,12 @@ export default function App() {
             usersById={usersById}
             onOpenOrder={(order) => setActiveOrderId(order.id)}
             onCreateOrder={handleCreateOrder}
-            initialDraft={calculatorDraft}
-            onDraftDone={() => setCalculatorDraft(null)}
+            onDeleteOrder={handleDeleteOrder}
           />
         )}
 
        {topTab === 'kalkulator' && (
-          <StairCalculatorView
-            initialDraft={calculatorDraft}
-            onSendToOrders={(draft) => {
-              setCalculatorDraft(draft);
-              setTopTab('zamowienia');
-              showToast('Przeniesiono wycenę — uzupełnij dane klienta i zapisz.');
-            }}
-          />
+          <StairCalculatorView onSendToOrders={handleCreateFromCalculator} />
         )}
 
         {topTab === 'uzytkownicy' && canManageUsers(currentRole) && (
@@ -732,6 +795,9 @@ export default function App() {
         onDeleteComment={handleDeleteComment}
         onAdvanceStage={handleAdvanceStage}
         onOpenProjectFile={handleOpenProjectFile}
+        onDeleteOrder={handleDeleteOrder}
+        onListFiles={handleListFiles}
+        onUploadFiles={handleUploadFiles}
       />
     </div>
   );
