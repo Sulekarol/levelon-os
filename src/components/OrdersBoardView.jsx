@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { FolderCheck } from 'lucide-react';
 import {
   PRODUCTION_TRACKS,
   STAGE_TABS,
@@ -8,6 +9,8 @@ import {
   computeSixWeekClock,
   formatIsoWeek,
   isOrderInTab,
+  isOrderDone,
+  stageLabel,
 } from '../lib/workflow';
 
 function trackBadgeClass(status) {
@@ -32,6 +35,7 @@ export function OrdersBoardView({
   onCreateOrder,
   onDeleteOrder,
 }) {
+  const [folder, setFolder] = useState('active'); // 'active' | 'done'
   const [activeTab, setActiveTab] = useState('all');
   const [weldSubFilter, setWeldSubFilter] = useState('all'); // 'all' | 'spawanie' | 'szlifowanie'
   const [search, setSearch] = useState('');
@@ -55,39 +59,50 @@ export function OrdersBoardView({
   const tabCounts = useMemo(() => {
     const counts = {};
     for (const tab of STAGE_TABS) {
-      if (tab.key === 'all') {
-        counts[tab.key] = orders.length;
-      } else {
-        counts[tab.key] = orders.filter((o) => isOrderInTab(o, tracksByOrderId, tab.key)).length;
-      }
+      counts[tab.key] = orders.filter((o) => isOrderInTab(o, tracksByOrderId, tab.key)).length;
     }
     return counts;
   }, [orders, tracksByOrderId]);
 
-  const filteredOrders = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return orders.filter((order) => {
-      if (!isOrderInTab(order, tracksByOrderId, activeTab)) return false;
+  const doneOrders = useMemo(
+    () =>
+      orders
+        .filter(isOrderDone)
+        .sort((a, b) => String(b.completed_at || '').localeCompare(String(a.completed_at || ''))),
+    [orders]
+  );
+  const activeCount = orders.length - doneOrders.length;
 
-      if (activeTab === 'warsztat_spawalniczy' && weldSubFilter !== 'all') {
-        const tracks = tracksByOrderId[order.id] || [];
-        const target = tracks.find((t) => t.track === weldSubFilter);
-        if (!target || target.status === 'oczekuje') return false;
-      }
+  const q = search.trim().toLowerCase();
+  const matchesSearch = (order) => {
+    if (!q) return true;
+    return [
+      order.order_number,
+      order.client_name,
+      order.title,
+      order.city,
+      order.address,
+      order.structure_type,
+      usersById[order.responsible_user_id],
+    ].some((value) => String(value || '').toLowerCase().includes(q));
+  };
 
-      if (!q) return true;
-      const responsibleName = usersById[order.responsible_user_id] || '';
-      return (
-        String(order.order_number || '').toLowerCase().includes(q) ||
-        String(order.client_name || '').toLowerCase().includes(q) ||
-        String(order.title || '').toLowerCase().includes(q) ||
-        String(order.city || '').toLowerCase().includes(q) ||
-        String(order.address || '').toLowerCase().includes(q) ||
-        String(order.structure_type || '').toLowerCase().includes(q) ||
-        String(responsibleName).toLowerCase().includes(q)
-      );
-    });
-  }, [orders, tracksByOrderId, usersById, activeTab, weldSubFilter, search]);
+  const filteredOrders = (
+    folder === 'done'
+      ? doneOrders
+      : orders.filter((order) => {
+          if (!isOrderInTab(order, tracksByOrderId, activeTab)) return false;
+          if (activeTab === 'warsztat_spawalniczy' && weldSubFilter !== 'all') {
+            const tracks = tracksByOrderId[order.id] || [];
+            const target = tracks.find((t) => t.track === weldSubFilter);
+            if (!target || target.status === 'oczekuje') return false;
+          }
+          return true;
+        })
+  ).filter(matchesSearch);
+
+  // żeby szukany klient nie „zniknął”, gdy jego zamówienie jest już zakończone
+  const doneMatches = folder === 'active' && q ? doneOrders.filter(matchesSearch).length : 0;
 
   async function handleCreateSubmit(e) {
     e.preventDefault();
@@ -127,7 +142,33 @@ export function OrdersBoardView({
 
   return (
     <div className="space-y-4">
+      {/* Foldery: w realizacji / zrealizowane */}
+      <div className="grid grid-cols-2 gap-1 rounded-xl border border-zinc-800 bg-zinc-900 p-1 text-sm sm:max-w-md">
+        {[
+          { key: 'active', label: 'W realizacji', count: activeCount },
+          { key: 'done', label: 'Zrealizowane', count: doneOrders.length },
+        ].map((item) => (
+          <button
+            key={item.key}
+            type="button"
+            aria-pressed={folder === item.key}
+            onClick={() => {
+              setFolder(item.key);
+              setShowCreateForm(false);
+            }}
+            className={`flex items-center justify-center gap-2 rounded-lg py-2.5 font-medium ${
+              folder === item.key ? 'bg-orange-500 text-zinc-950 font-semibold' : 'text-zinc-300'
+            }`}
+          >
+            {item.key === 'done' && <FolderCheck size={16} />}
+            {item.label}
+            <span className="font-mono text-xs opacity-75">{item.count}</span>
+          </button>
+        ))}
+      </div>
+
       {/* Pasek zakładek etapów z licznikami */}
+      {folder === 'active' && (
       <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-2">
         <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
           {STAGE_TABS.map((tab) => {
@@ -189,6 +230,7 @@ export function OrdersBoardView({
           </div>
         )}
       </div>
+      )}
 
       {/* Wyszukiwarka i przycisk dodawania zamówienia */}
       <div className="flex flex-col sm:flex-row gap-3 sm:items-center sm:justify-between">
@@ -199,7 +241,7 @@ export function OrdersBoardView({
           placeholder="Szukaj po kliencie, projekcie, numerze, lokalizacji lub osobie..."
           className="w-full sm:max-w-md rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-orange-500 focus:outline-none"
         />
-        {canAdd && (
+        {canAdd && folder === 'active' && (
           <button
             type="button"
             onClick={() => setShowCreateForm((prev) => !prev)}
@@ -324,6 +366,7 @@ export function OrdersBoardView({
           const installWeek = order.installation_week || formatIsoWeek(order.installation_date);
 
           const incomplete = isOrderIncomplete(order);
+          const done = isOrderDone(order);
 
           return (
             <div key={order.id} className="flex flex-col gap-2">
@@ -344,20 +387,23 @@ export function OrdersBoardView({
                     </div>
                   </div>
                   <span className="text-[11px] px-2 py-0.5 rounded bg-zinc-800 text-zinc-200 shrink-0">
-                    {order.current_stage}
+                    {stageLabel(order.current_stage, true)}
                   </span>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                  <span className="px-2 py-0.5 rounded bg-zinc-950 border border-zinc-800 text-zinc-300">
-                    Status: {order.stage_status}
-                  </span>
+                  {!done && (
+                    <span className="px-2 py-0.5 rounded bg-zinc-950 border border-zinc-800 text-zinc-300">
+                      Status: {order.stage_status}
+                    </span>
+                  )}
                   <span className="px-2 py-0.5 rounded bg-zinc-950 border border-zinc-800 text-zinc-300">
                     Wycena: {order.quote_status}
                   </span>
                 </div>
 
                 {/* Odznaki równoległej produkcji */}
+                {!done && (
                 <div className="flex flex-wrap gap-1 text-[11px]">
                   <span className={`px-1.5 py-0.5 rounded border ${trackBadgeClass(spawanie?.status)}`}>
                     Spawanie: {spawanie?.status || 'oczekuje'}
@@ -369,8 +415,15 @@ export function OrdersBoardView({
                     Stolarnia: {stolarnia?.status || 'oczekuje'}
                   </span>
                 </div>
+                )}
 
                 {/* Zegar 6 tygodni */}
+                {done ? (
+                  <div className="rounded-lg px-2.5 py-1.5 text-xs border bg-emerald-500/10 border-emerald-500/40 text-emerald-200 font-medium">
+                    ✓ Zrealizowane
+                    {order.completed_at ? ` ${new Date(order.completed_at).toLocaleDateString('pl-PL')}` : ''}
+                  </div>
+                ) : (
                 <div
                   className={`rounded-lg px-2.5 py-1.5 text-xs border ${
                     !clock.active
@@ -382,6 +435,7 @@ export function OrdersBoardView({
                 >
                   {clock.label}
                 </div>
+                )}
               </div>
 
               <div className="pt-2 border-t border-zinc-800/80 space-y-1 text-xs text-zinc-400">
@@ -430,8 +484,20 @@ export function OrdersBoardView({
 
       {filteredOrders.length === 0 && (
         <div className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-8 text-center text-sm text-zinc-400">
-          Brak zamówień w wybranej zakładce lub dla podanego filtra.
+          {folder === 'done' && !q
+            ? 'Brak zrealizowanych zamówień. Trafiają tu po kliknięciu „Zakończ realizację” w kroku Montaż.'
+            : 'Brak zamówień w wybranej zakładce lub dla podanego filtra.'}
         </div>
+      )}
+
+      {doneMatches > 0 && (
+        <button
+          type="button"
+          onClick={() => setFolder('done')}
+          className="w-full rounded-lg border border-emerald-500/40 py-2.5 text-sm text-emerald-200"
+        >
+          Pasujące w folderze Zrealizowane: {doneMatches} →
+        </button>
       )}
     </div>
   );

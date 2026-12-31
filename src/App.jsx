@@ -7,6 +7,8 @@ import {
   canViewFinance,
   canEditStage,
   computeSixWeekClock,
+  isOrderDone,
+  DONE_STAGE,
   PLACEHOLDER_CLIENT,
   normalizeRole,
 } from './lib/workflow';
@@ -25,18 +27,20 @@ function DashboardFallback({ orders, tracksByOrderId, onOpenOrder, onGoToCalcula
       .slice(0, 6);
   }, [orders]);
 
+  const activeOrders = useMemo(() => orders.filter((o) => !isOrderDone(o)), [orders]);
+
   const activeProductionCount = useMemo(() => {
-    return Object.values(tracksByOrderId).filter((tracks) =>
-      (tracks || []).some((t) => t.status === 'w_trakcie')
-    ).length;
-  }, [tracksByOrderId]);
+    return activeOrders.filter((o) => (tracksByOrderId[o.id] || []).some((t) => t.status === 'w_trakcie'))
+      .length;
+  }, [activeOrders, tracksByOrderId]);
 
   return (
     <div className="space-y-5">
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4">
-          <div className="text-xs text-zinc-400">Wszystkie zamówienia</div>
-          <div className="text-2xl font-bold text-zinc-100 mt-1">{orders.length}</div>
+          <div className="text-xs text-zinc-400">Zamówienia w realizacji</div>
+          <div className="text-2xl font-bold text-zinc-100 mt-1">{activeOrders.length}</div>
+          <div className="text-[11px] text-zinc-500">Zrealizowane: {orders.length - activeOrders.length}</div>
         </div>
         <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4">
           <div className="text-xs text-zinc-400">W trakcie produkcji (tory)</div>
@@ -356,9 +360,18 @@ export default function App() {
   }
 
   async function handleAdvanceStage(orderId, fromStage, toStage) {
+    const patch = { current_stage: toStage };
+    let message = 'Przeniesiono do następnego etapu.';
+    if (toStage === DONE_STAGE) {
+      Object.assign(patch, { stage_status: 'gotowe', completed_at: new Date().toISOString() });
+      message = 'Realizacja zakończona. Zamówienie jest w folderze Zrealizowane.';
+    } else if (fromStage === DONE_STAGE) {
+      Object.assign(patch, { stage_status: 'w_toku', completed_at: null });
+      message = 'Przywrócono do montażu.';
+    }
     const { data, error } = await supabase
       .from('zamowienia')
-      .update({ current_stage: toStage })
+      .update(patch)
       .eq('id', orderId)
       .eq('current_stage', fromStage)
       .select('id');
@@ -373,7 +386,7 @@ export default function App() {
       changed_by: session.user.id,
       changed_by_email: session.user.email,
     });
-    showToast(histError ? `Etap zmieniony, ale bez wpisu w historii: ${histError.message}` : 'Przeniesiono do następnego etapu.');
+    showToast(histError ? `Etap zmieniony, ale bez wpisu w historii: ${histError.message}` : message);
     await Promise.all([loadBoardData(currentRole), loadOrderDetails(orderId)]);
   }
 
@@ -487,14 +500,15 @@ export default function App() {
   }
 
   async function handleAcceptQuote(orderId) {
+    // zakończone zamówienie zostaje w folderze Zrealizowane
+    const done = isOrderDone(orders.find((o) => o.id === orderId));
     const { error } = await supabase
       .from('zamowienia')
       .update({
         quote_status: 'zaakceptowana',
         quote_accepted_at: new Date().toISOString(),
         quote_accepted_by: session.user.id,
-        current_stage: 'pomiary',
-        stage_status: 'w_toku',
+        ...(done ? {} : { current_stage: 'pomiary', stage_status: 'w_toku' }),
       })
       .eq('id', orderId);
     if (error) return showToast(`Błąd akceptacji wyceny: ${error.message}`);

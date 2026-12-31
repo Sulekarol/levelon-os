@@ -11,6 +11,9 @@ import {
   canEditProductionTrack,
   canEditStage,
   computeSixWeekClock,
+  isOrderDone,
+  stageLabel,
+  DONE_STAGE,
   formatIsoWeek,
   getStageEditorHint,
   normalizeRole,
@@ -94,9 +97,7 @@ export function OrderDetailDrawer({
   useEffect(() => {
     if (!order) return;
     setForm(order);
-    setSelectedStage(
-      order.current_stage === 'produkcja' ? 'produkcja' : order.current_stage || 'wycena'
-    );
+    setSelectedStage(isOrderDone(order) ? 'montaz' : order.current_stage || 'wycena');
     setDirty(false);
     setFeedback('');
   }, [order]);
@@ -279,11 +280,13 @@ export function OrderDetailDrawer({
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <span className="font-mono text-orange-400 font-semibold">{form.order_number}</span>
               <span className="px-2 py-0.5 rounded bg-zinc-800 text-zinc-200">
-                Etap: {form.current_stage}
+                Etap: {stageLabel(form.current_stage)}
               </span>
-              <span className="px-2 py-0.5 rounded bg-zinc-800 text-zinc-300">
-                Status: {form.stage_status}
-              </span>
+              {!isOrderDone(form) && (
+                <span className="px-2 py-0.5 rounded bg-zinc-800 text-zinc-300">
+                  Status: {form.stage_status}
+                </span>
+              )}
             </div>
             <h2 className="text-lg font-bold text-zinc-100">
               {form.client_name} — {form.structure_type}
@@ -1099,6 +1102,52 @@ export function OrderDetailDrawer({
                 >
                   Zapisz termin montażu
                 </button>
+              )}
+
+              {isOrderDone(order) ? (
+                <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-3 space-y-2">
+                  <div className="text-sm font-semibold text-emerald-200">
+                    ✓ Realizacja zakończona
+                    {order.completed_at ? ` ${new Date(order.completed_at).toLocaleDateString('pl-PL')}` : ''}
+                  </div>
+                  {canEditStage(normalizedRole, 'montaz') && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        confirmLeave(() => {
+                          if (window.confirm('Przywrócić zamówienie do montażu?')) {
+                            onAdvanceStage(order.id, DONE_STAGE, 'montaz');
+                          }
+                        })
+                      }
+                      className="rounded-lg border border-zinc-600 px-3 py-2 text-xs text-zinc-200"
+                    >
+                      Przywróć do montażu
+                    </button>
+                  )}
+                </div>
+              ) : order.current_stage !== 'montaz' ? (
+                <p className="text-xs text-zinc-500">
+                  Realizację można zakończyć, gdy zamówienie jest na etapie Montaż.
+                </p>
+              ) : (
+                canEditStage(normalizedRole, 'montaz') && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      confirmLeave(() => {
+                        const noAmount = Number(order.quote_amount_net)
+                          ? ''
+                          : '\n\nUwaga: brak kwoty wyceny, więc zamówienie nie liczy się do przychodu.';
+                        const question = `Zakończyć realizację? Zamówienie trafi do folderu Zrealizowane.${noAmount}`;
+                        if (window.confirm(question)) onAdvanceStage(order.id, 'montaz', DONE_STAGE);
+                      })
+                    }
+                    className="w-full rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold px-4 py-3 text-sm"
+                  >
+                    ✓ Zakończ realizację
+                  </button>
+                )
               )}
             </form>
           )}

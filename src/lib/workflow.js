@@ -40,6 +40,19 @@ export const ORDER_STAGES = [
   { key: 'montaz', label: 'Montaż', shortLabel: 'Montaż' },
 ];
 
+// etap po montażu: zamówienie trafia do folderu „Zrealizowane”
+export const DONE_STAGE = 'zakonczone';
+
+export function isOrderDone(order) {
+  return order?.current_stage === DONE_STAGE;
+}
+
+export function stageLabel(key, short = false) {
+  if (key === DONE_STAGE) return 'Zrealizowane';
+  const stage = ORDER_STAGES.find((s) => s.key === key);
+  return (short ? stage?.shortLabel : stage?.label) || key;
+}
+
 export const STAGE_TABS = [
   { key: 'all', label: 'Wszystkie' },
   { key: 'wycena', label: 'Wycena' },
@@ -168,7 +181,10 @@ export function getStageEditorHint(stageKey, subTrack = null) {
 }
 
 export function isOrderInTab(order, tracksByOrderId, tabKey) {
-  if (!order || tabKey === 'all') return true;
+  if (!order) return true;
+  // zakończone są tylko w swoim folderze, nie w zakładkach etapów
+  if (isOrderDone(order)) return false;
+  if (tabKey === 'all') return true;
   const tracks = tracksByOrderId?.[order.id] || [];
 
   if (tabKey === 'warsztat_spawalniczy') {
@@ -201,6 +217,10 @@ export function isOrderInTab(order, tracksByOrderId, tabKey) {
 }
 
 export function computeSixWeekClock(order, now = new Date()) {
+  if (isOrderDone(order)) {
+    return { active: false, label: 'Realizacja zakończona', daysRemaining: null, isOverdue: false };
+  }
+
   const deadlineStr = order?.target_6w_deadline;
   if (!order?.project_client_approved_at || !deadlineStr) {
     return {
