@@ -95,6 +95,11 @@ export function canManageUsers(role) {
   return normalizeRole(role) === ROLES.ADMIN;
 }
 
+// musi zgadzać się z politykami RLS tabeli `koszty`
+export function canViewFinance(role) {
+  return [ROLES.ADMIN, ROLES.WLASCICIEL, ROLES.WSPOLNIK].includes(normalizeRole(role));
+}
+
 export function canEditStage(role, stageKey) {
   const r = normalizeRole(role);
   if (!r) return false;

@@ -4,6 +4,8 @@ import {
   ROLES,
   ROLE_LABELS,
   canManageUsers,
+  canViewFinance,
+  canEditStage,
   computeSixWeekClock,
   PLACEHOLDER_CLIENT,
   normalizeRole,
@@ -11,6 +13,7 @@ import {
 import { OrdersBoardView } from './components/OrdersBoardView';
 import { OrderDetailDrawer } from './components/OrderDetailDrawer';
 import { StairCalculatorView } from './components/StairCalculatorView';
+import { FinanceView } from './components/FinanceView';
 
 // Podmień te dwa komponenty na swoje z wcześniejszego App.jsx (np. DashboardView, StairCalculatorView)
 function DashboardFallback({ orders, tracksByOrderId, onOpenOrder, onGoToCalculator }) {
@@ -294,7 +297,10 @@ export default function App() {
   }, [activeOrderId, loadOrderDetails]);
 
   useEffect(() => {
-    if (topTab === 'uzytkownicy' && !canManageUsers(currentRole)) {
+    if (
+      (topTab === 'uzytkownicy' && !canManageUsers(currentRole)) ||
+      (topTab === 'finanse' && !canViewFinance(currentRole))
+    ) {
       setTopTab('pulpit');
     }
   }, [topTab, currentRole]);
@@ -650,19 +656,21 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col">
-      <header className="sticky top-0 z-30 border-b border-zinc-800 bg-zinc-950/95 backdrop-blur px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <span className="font-black tracking-wider text-orange-500 text-lg">LEVELON OS</span>
+      <header className="sticky top-0 z-30 border-b border-zinc-800 bg-zinc-950/95 backdrop-blur px-3 sm:px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2 sm:gap-3">
+          <img src="/favicon.svg" alt="" className="h-8 w-8 rounded-md" />
+          <span className="font-black tracking-wider text-orange-500 text-base sm:text-lg">LEVELON OS</span>
           <span className="text-xs px-2 py-0.5 rounded bg-zinc-900 border border-zinc-800 text-zinc-300">
             {ROLE_LABELS[currentRole] || currentRole}
           </span>
         </div>
 
-        <nav className="flex items-center gap-1 flex-wrap">
+        <nav className="order-last w-full flex flex-wrap items-center justify-between gap-1 sm:order-none sm:w-auto">
           {[
             { key: 'pulpit', label: 'Pulpit' },
             { key: 'zamowienia', label: 'Zamówienia' },
             { key: 'kalkulator', label: 'Kalkulator' },
+            ...(canViewFinance(currentRole) ? [{ key: 'finanse', label: 'Finanse' }] : []),
             ...(canManageUsers(currentRole)
               ? [{ key: 'uzytkownicy', label: 'Użytkownicy' }]
               : []),
@@ -671,7 +679,7 @@ export default function App() {
               key={tab.key}
               type="button"
               onClick={() => setTopTab(tab.key)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium ${
+              className={`whitespace-nowrap px-1 min-[390px]:px-1.5 sm:px-3 py-1.5 rounded-lg text-xs font-medium ${
                 topTab === tab.key
                   ? 'bg-orange-500 text-zinc-950 font-semibold'
                   : 'text-zinc-300 hover:bg-zinc-900'
@@ -727,6 +735,15 @@ export default function App() {
 
        {topTab === 'kalkulator' && (
           <StairCalculatorView onSendToOrders={handleCreateFromCalculator} />
+        )}
+
+        {topTab === 'finanse' && canViewFinance(currentRole) && (
+          <FinanceView
+            orders={orders}
+            canEditQuote={canEditStage(currentRole, 'wycena')}
+            onOpenOrder={setActiveOrderId}
+            onToast={showToast}
+          />
         )}
 
         {topTab === 'uzytkownicy' && canManageUsers(currentRole) && (
@@ -815,7 +832,8 @@ function LoginForm({ onLogin, error, loading }) {
       }}
       className="w-full max-w-sm rounded-2xl border border-zinc-800 bg-zinc-900 p-6 space-y-4"
     >
-      <div>
+      <img src="/favicon.svg" alt="Logo LEVELON" className="h-20 w-20 mx-auto rounded-2xl border border-zinc-800" />
+      <div className="text-center">
         <div className="text-xs font-mono text-orange-400">LEVELON.PL</div>
         <h1 className="text-xl font-bold">Logowanie do LEVELON OS</h1>
       </div>
