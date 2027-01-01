@@ -113,6 +113,11 @@ export function canDeleteFile(role) {
   return [ROLES.ADMIN, ROLES.BIURO].includes(normalizeRole(role));
 }
 
+// marżę w kalkulatorze ustawiają tylko wspólnicy i administrator
+export function canSetMargin(role) {
+  return [ROLES.ADMIN, ROLES.WLASCICIEL, ROLES.WSPOLNIK].includes(normalizeRole(role));
+}
+
 // musi zgadzać się z politykami RLS tabeli `koszty`
 export function canViewFinance(role) {
   return [ROLES.ADMIN, ROLES.WLASCICIEL, ROLES.WSPOLNIK].includes(normalizeRole(role));

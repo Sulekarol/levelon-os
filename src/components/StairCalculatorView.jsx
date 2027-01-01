@@ -26,7 +26,9 @@ const COATING_TYPES = [
   { key: 'surowa', label: 'Stal surowa (bez malowania)', multiplier: 0.9 },
 ];
 
-export function StairCalculatorView({ onSendToOrders }) {
+const STANDARD_MARGIN_PCT = 25;
+
+export function StairCalculatorView({ onSendToOrders, canSetMargin }) {
   const [sending, setSending] = useState(false);
   const [stepsCount, setStepsCount] = useState(16);
   const [structureKey, setStructureKey] = useState('belka_centralna');
@@ -37,7 +39,9 @@ export function StairCalculatorView({ onSendToOrders }) {
   const [windersCount, setWindersCount] = useState(0); // stopnie zabiegowe
   const [includeAssembly, setIncludeAssembly] = useState(true);
   const [distanceKm, setDistanceKm] = useState(40);
-  const [marginPct, setMarginPct] = useState(25);
+  const [ownMarginPct, setMarginPct] = useState(STANDARD_MARGIN_PCT);
+  // bez uprawnienia obowiązuje zawsze marża standardowa
+  const marginPct = canSetMargin ? ownMarginPct : STANDARD_MARGIN_PCT;
   const [vatRate, setVatRate] = useState(8); // 8% budownictwo mieszkaniowe / 23% standard
   const [notes, setNotes] = useState('');
 
@@ -275,9 +279,13 @@ export function StairCalculatorView({ onSendToOrders }) {
               min="0"
               max="200"
               value={marginPct}
+              disabled={!canSetMargin}
               onChange={(e) => setMarginPct(e.target.value)}
-              className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-zinc-100"
+              className="w-full rounded-lg border border-zinc-700 bg-zinc-950 disabled:opacity-40 px-3 py-2 text-zinc-100"
             />
+            {!canSetMargin && (
+              <span className="block text-zinc-500">Zmieniają ją wspólnicy i administrator.</span>
+            )}
           </label>
         </div>
 

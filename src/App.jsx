@@ -4,6 +4,7 @@ import {
   ROLES,
   ROLE_LABELS,
   canManageUsers,
+  canSetMargin,
   canViewFinance,
   canEditStage,
   computeSixWeekClock,
@@ -770,7 +771,10 @@ export default function App() {
         )}
 
        {topTab === 'kalkulator' && (
-          <StairCalculatorView onSendToOrders={handleCreateFromCalculator} />
+          <StairCalculatorView
+            canSetMargin={canSetMargin(currentRole)}
+            onSendToOrders={handleCreateFromCalculator}
+          />
         )}
 
         {topTab === 'finanse' && canViewFinance(currentRole) && (
