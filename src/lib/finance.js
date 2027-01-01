@@ -88,6 +88,54 @@ export function parseAmount(text) {
   return Number.isFinite(n) && n >= 0.01 ? Math.round(n * 100) / 100 : null;
 }
 
+// stawki VAT do przeliczania netto ↔ brutto
+export const VAT_RATES = [23, 8, 5, 0];
+
+// liczymy w groszach, wynik w złotych
+export function grossFromNet(net, vat) {
+  return Math.round((Math.round(net * 100) * (100 + vat)) / 100) / 100;
+}
+
+export function netFromGross(gross, vat) {
+  return Math.round((Math.round(gross * 100) * 100) / (100 + vat)) / 100;
+}
+
+// tekst do pola kwoty: „1250,50”, a pełne złote bez groszy
+export function amountText(value) {
+  return value.toFixed(2).replace('.', ',').replace(/,00$/, '');
+}
+
+export const EMPTY_AMOUNT = { net: '', gross: '', vat: 23, source: 'net' };
+
+// drugą kwotę przeliczamy z tej, którą wpisano
+export function changeAmount(value, patch) {
+  const next = { ...value, ...patch };
+  const typed = parseAmount(next.source === 'gross' ? next.gross : next.net);
+  if (next.source === 'gross') next.net = typed ? amountText(netFromGross(typed, next.vat)) : '';
+  else next.gross = typed ? amountText(grossFromNet(typed, next.vat)) : '';
+  return next;
+}
+
+// kolumny tabeli `koszty`, albo null gdy nie wpisano poprawnej kwoty
+export function amountsOf(value) {
+  const net = parseAmount(value.net);
+  const gross = parseAmount(value.gross);
+  return net && gross ? { amount_net: net, amount_gross: Math.max(net, gross) } : null;
+}
+
+// starsze wpisy nie mają brutto — liczą się wtedy jak netto
+export const grossOf = (cost) => Number(cost.amount_gross ?? cost.amount_net) || 0;
+
+export function sumCosts(items) {
+  let net = 0;
+  let gross = 0;
+  for (const c of items) {
+    net += Math.round((Number(c.amount_net) || 0) * 100);
+    gross += Math.round(grossOf(c) * 100);
+  }
+  return { net: net / 100, gross: gross / 100 };
+}
+
 export function niceScale(max) {
   if (max <= 0) return { max: 1000, ticks: [0, 500, 1000] };
   const raw = max / 4;
@@ -133,6 +181,7 @@ export function summarize(orders, costs, range) {
   return {
     revenue: revenue / 100,
     costs: costTotal / 100,
+    costsGross: sumCosts(costItems).gross,
     profit: (revenue - costTotal) / 100,
     margin: revenue > 0 ? (revenue - costTotal) / revenue : null,
     months: months.map((m) => ({

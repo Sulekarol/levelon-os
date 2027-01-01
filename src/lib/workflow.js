@@ -128,6 +128,16 @@ export function canViewFinance(role) {
   return [ROLES.ADMIN, ROLES.WLASCICIEL, ROLES.WSPOLNIK].includes(normalizeRole(role));
 }
 
+// koszt do zamówienia dopisze każda rola; biuro widzi tylko koszty materiałów i własne wpisy,
+// usuwa tylko własne — musi zgadzać się z politykami RLS tabeli `koszty`
+export function canAddCost(role) {
+  return Boolean(normalizeRole(role));
+}
+
+export function canDeleteCost(role, cost, userId) {
+  return canViewFinance(role) || (normalizeRole(role) === ROLES.BIURO && cost.created_by === userId);
+}
+
 export function canEditStage(role, stageKey) {
   const r = normalizeRole(role);
   if (!r) return false;

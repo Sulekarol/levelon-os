@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, Trash2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { supabase } from '../supabaseClient';
 import { FinanceChart } from './FinanceChart';
 import {
@@ -10,13 +10,17 @@ import {
   formatMoney,
   fromDay,
   isInRange,
-  parseAmount,
   periodLabel,
   periodRange,
   shiftPeriod,
   summarize,
   toDay,
+  EMPTY_AMOUNT,
+  amountsOf,
 } from '../lib/finance';
+import { stageLabel } from '../lib/workflow';
+import { AmountFields } from './AmountFields';
+import { CostAmounts } from './CostAmounts';
 
 const CARD = 'rounded-xl border border-zinc-800 bg-zinc-900/70 p-4';
 const INPUT = 'mt-1 block w-full min-w-0 h-10 rounded-lg border border-zinc-800 bg-zinc-950 px-3 text-sm text-zinc-100';
@@ -40,7 +44,7 @@ async function fetchCosts(from, to) {
   }
 }
 
-export function FinanceView({ orders, canEditQuote, onOpenOrder, onToast }) {
+export function FinanceView({ orders, canEditQuote, refreshKey, onOpenOrder, onToast }) {
   const [periodKey, setPeriodKey] = useState('month');
   const [anchor, setAnchor] = useState(() => new Date());
   const range = useMemo(() => periodRange(periodKey, anchor), [periodKey, anchor]);
@@ -48,7 +52,7 @@ export function FinanceView({ orders, canEditQuote, onOpenOrder, onToast }) {
   const to = toDay(range.end);
 
   const [version, setVersion] = useState(0);
-  const requestKey = `${from}|${to}|${version}`;
+  const requestKey = `${from}|${to}|${version}|${refreshKey}`;
   const [loaded, setLoaded] = useState({ key: '', costs: [], error: '' });
   useEffect(() => {
     let active = true;
@@ -72,16 +76,16 @@ export function FinanceView({ orders, canEditQuote, onOpenOrder, onToast }) {
     const today = new Date();
     // przy starszym okresie podpowiadamy jego ostatni dzień
     const date = isInRange(today, range) ? today : new Date(range.end.getFullYear(), range.end.getMonth(), 0);
-    setForm({ amount: '', date: toDay(date), category: 'stal', description: '', orderId: '' });
+    setForm({ amount: EMPTY_AMOUNT, date: toDay(date), category: 'stal', description: '', orderId: '' });
   }
 
   async function addCost(e) {
     e.preventDefault();
-    const amount = parseAmount(form.amount);
-    if (!amount) return onToast('Wpisz kwotę większą od zera.');
+    const amounts = amountsOf(form.amount);
+    if (!amounts) return onToast('Wpisz kwotę większą od zera.');
     setSaving(true);
     const { error } = await supabase.from('koszty').insert({
-      amount_net: amount,
+      ...amounts,
       cost_date: form.date,
       category: form.category,
       description: form.description.trim(),
@@ -170,7 +174,17 @@ export function FinanceView({ orders, canEditQuote, onOpenOrder, onToast }) {
             </div>
           </div>
           <Tile series={SERIES.revenue} value={data.revenue} note={`Zaakceptowane wyceny: ${data.sales.length}`} />
-          <Tile series={SERIES.costs} value={data.costs} note={`Pozycje kosztów: ${data.costItems.length}`} />
+          <Tile
+            series={SERIES.costs}
+            value={data.costs}
+            note={
+              <>
+                brutto {formatMoney(data.costsGross)}
+                <br />
+                Pozycje kosztów: {data.costItems.length}
+              </>
+            }
+          />
         </div>
 
         {data.salesWithoutAmount > 0 && (
@@ -225,10 +239,11 @@ export function FinanceView({ orders, canEditQuote, onOpenOrder, onToast }) {
 
             {form && (
               <form onSubmit={addCost} className="mt-3 grid grid-cols-2 gap-2 text-xs text-zinc-400">
-                <label className="min-w-0">
-                  Kwota netto (zł)
-                  <input required inputMode="decimal" placeholder="0,00" {...field('amount')} />
-                </label>
+                <AmountFields
+                  className="col-span-2"
+                  value={form.amount}
+                  onChange={(amount) => setForm({ ...form, amount })}
+                />
                 <label className="min-w-0">
                   Data
                   <input required type="date" {...field('date')} />
@@ -243,7 +258,7 @@ export function FinanceView({ orders, canEditQuote, onOpenOrder, onToast }) {
                     ))}
                   </select>
                 </label>
-                <label className="min-w-0">
+                <label className="col-span-2 min-w-0">
                   Zamówienie (opcja)
                   <select {...field('orderId')}>
                     <option value="">bez zamówienia</option>
@@ -305,19 +320,10 @@ export function FinanceView({ orders, canEditQuote, onOpenOrder, onToast }) {
                         <div className="text-[11px] text-zinc-500">
                           {fromDay(c.cost_date).toLocaleDateString('pl-PL')}
                           {order && ` · ${order.order_number} ${order.client_name}`}
+                          {c.stage_key && ` · ${stageLabel(c.stage_key, true)}`}
                         </div>
                       </div>
-                      <div className="flex shrink-0 items-center gap-1">
-                        <span className="tabular-nums text-zinc-100">{formatMoney(Number(c.amount_net))}</span>
-                        <button
-                          type="button"
-                          aria-label="Usuń koszt"
-                          onClick={() => deleteCost(c)}
-                          className="p-2 text-zinc-500 hover:text-red-300"
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      </div>
+                      <CostAmounts cost={c} onDelete={() => deleteCost(c)} />
                     </li>
                   );
                 })}
@@ -356,7 +362,7 @@ export function FinanceView({ orders, canEditQuote, onOpenOrder, onToast }) {
         </div>
 
         <p className="text-[11px] text-zinc-500">
-          Przychód to kwoty netto zaakceptowanych wycen, liczone w dniu akceptacji. Koszty to pozycje wpisane ręcznie.
+          Przychód to kwoty netto zaakceptowanych wycen, liczone w dniu akceptacji. Koszty netto to pozycje wpisane tutaj i w kartach zamówień.
         </p>
       </div>
     </div>

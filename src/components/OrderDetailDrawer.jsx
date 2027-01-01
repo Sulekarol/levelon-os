@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   MATERIAL_STATUSES,
   ORDER_STAGES,
@@ -6,6 +6,9 @@ import {
   PRODUCTION_TRACKS,
   canAcceptQuote,
   canAddComment,
+  canAddCost,
+  canDeleteCost,
+  canViewFinance,
   canDeleteFile,
   canDeleteOrder,
   canDeleteComment,
@@ -22,6 +25,10 @@ import {
   PLACEHOLDER_CLIENT,
   ROLES,
 } from '../lib/workflow';
+import { COST_CATEGORIES, EMPTY_AMOUNT, amountsOf, formatMoney, sumCosts, toDay } from '../lib/finance';
+import { AmountFields } from './AmountFields';
+import { MaterialCost } from './MaterialCost';
+import { OrderCosts } from './OrderCosts';
 import { useThumbUrls } from '../lib/useThumbUrls';
 import { FileThumb } from './FileThumb';
 
@@ -42,12 +49,28 @@ function PermissionBadge({ editable, hint }) {
   );
 }
 
+function HeaderMoney({ label, value, note, bad }) {
+  return (
+    <div className="min-w-0 px-2 py-1.5 leading-tight">
+      <div className="text-[10px] text-zinc-500">{label}</div>
+      <div className={`text-[13px] sm:text-sm font-bold tabular-nums ${bad ? 'text-red-400' : 'text-zinc-100'}`}>{value}</div>
+      {note && <div className="text-[10px] tabular-nums text-zinc-500">{note}</div>}
+    </div>
+  );
+}
+
 export function OrderDetailDrawer({
   order,
   role,
   users = [],
   projectVersions = [],
   materials = [],
+  costs = [],
+  costsLoading = false,
+  costsError = '',
+  userId,
+  onAddCost,
+  onDeleteCost,
   productionTracks = [],
   comments = [],
   history = [],
@@ -95,6 +118,10 @@ export function OrderDetailDrawer({
     status: 'do_zamowienia',
     notes: '',
   });
+  const [matAmount, setMatAmount] = useState(EMPTY_AMOUNT);
+  const [matCategory, setMatCategory] = useState('inne');
+  const [matMessage, setMatMessage] = useState('');
+  const costsRef = useRef(null);
 
   // Komentarze etapowe
   const [commentBody, setCommentBody] = useState('');
@@ -207,6 +234,15 @@ export function OrderDetailDrawer({
     normalizedRole === ROLES.BIURO ||
     normalizedRole === ROLES.WSPOLNIK;
 
+  // pasek „ile warty projekt, ile wydaliśmy” — dla ról z dostępem do finansów
+  const showMoney = canViewFinance(normalizedRole);
+  const costTotal = sumCosts(costs);
+  // w pasku pełne złote, żeby duże kwoty mieściły się na telefonie (grosze są na liście)
+  const projectNet = Math.round(Number(order.quote_amount_net) || 0);
+  const leftNet = projectNet - Math.round(costTotal.net);
+  const moneyReady = !costsLoading && !costsError;
+  const canDeleteThisCost = (cost) => canDeleteCost(normalizedRole, cost, userId);
+
   function confirmLeave(fn) {
     if (dirty) {
       const ok = window.confirm('Masz niezapisane zmiany. Czy na pewno chcesz opuścić ten widok?');
@@ -264,12 +300,33 @@ export function OrderDetailDrawer({
 
   async function handleMaterialSubmit(e) {
     e.preventDefault();
-    if (!matDraft.material_type.trim() || Number(matDraft.quantity) <= 0) return;
-    await onAddMaterial(order.id, {
-      ...matDraft,
-      quantity: Number(matDraft.quantity),
-      planned_delivery_date: matDraft.planned_delivery_date || null,
-    });
+    if (!matDraft.material_type.trim() || Number(matDraft.quantity) <= 0) {
+      return setMatMessage('Wpisz rodzaj materiału i ilość.');
+    }
+    // koszt jest opcjonalny — można go dopisać później przy pozycji
+    const amounts = amountsOf(matAmount);
+    if (!amounts && (matAmount.net.trim() || matAmount.gross.trim())) {
+      return setMatMessage('Popraw kwotę kosztu.');
+    }
+    setMatMessage('');
+    const added = await onAddMaterial(
+      order.id,
+      {
+        ...matDraft,
+        quantity: Number(matDraft.quantity),
+        planned_delivery_date: matDraft.planned_delivery_date || null,
+      },
+      amounts && {
+        ...amounts,
+        category: matCategory,
+        cost_date: toDay(new Date()),
+        description: matDraft.material_type.trim().slice(0, 500),
+        stage_key: 'zamowienie_materialow',
+      }
+    );
+    if (!added) return;
+    setMatAmount(EMPTY_AMOUNT);
+    setMatCategory('inne');
     setMatDraft({
       material_type: '',
       quantity: '',
@@ -293,7 +350,7 @@ export function OrderDetailDrawer({
     <div className="fixed inset-0 z-50 flex justify-end bg-black/75 backdrop-blur-xs">
       <div className="w-full max-w-5xl h-full bg-zinc-950 border-l border-zinc-800 flex flex-col">
         {/* Nagłówek karty zamówienia */}
-        <div className="px-5 py-4 border-b border-zinc-800 bg-zinc-900 flex flex-wrap items-start justify-between gap-4">
+        <div className="px-5 py-3 sm:py-4 border-b border-zinc-800 bg-zinc-900 flex flex-wrap items-start justify-between gap-2 sm:gap-4">
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <span className="font-mono text-brand-400 font-semibold">{form.order_number}</span>
@@ -339,6 +396,28 @@ export function OrderDetailDrawer({
               Zamknij
             </button>
           </div>
+
+          {showMoney && (
+            <div className="grid w-full grid-cols-3 *:min-w-0 divide-x divide-zinc-800 rounded-lg border border-zinc-800 bg-zinc-950">
+              <HeaderMoney label="Projekt netto" value={projectNet ? formatMoney(projectNet) : 'brak kwoty'} />
+              <button
+                type="button"
+                onClick={() => costsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                className="text-left"
+              >
+                <HeaderMoney
+                  label="Koszty netto"
+                  value={moneyReady ? formatMoney(Math.round(costTotal.net)) : '…'}
+                  note={moneyReady ? `brutto ${formatMoney(Math.round(costTotal.gross))}` : undefined}
+                />
+              </button>
+              <HeaderMoney
+                label="Zostaje netto"
+                value={moneyReady && projectNet ? formatMoney(leftNet) : '—'}
+                bad={moneyReady && projectNet > 0 && leftNet < 0}
+              />
+            </div>
+          )}
         </div>
 
         {/* Oś 8 etapów procesu */}
@@ -488,6 +567,21 @@ export function OrderDetailDrawer({
               </div>
             ))}
           </section>
+
+          <div ref={costsRef}>
+            <OrderCosts
+              costs={costs}
+              loading={costsLoading}
+              error={costsError}
+              materials={materials}
+              stageKey={selectedStage}
+              showTotal={showMoney}
+              canAdd={canAddCost(normalizedRole)}
+              canDelete={canDeleteThisCost}
+              onAdd={(cost) => onAddCost(order.id, cost)}
+              onDelete={onDeleteCost}
+            />
+          </div>
 
           {/* 1. Wycena */}
           {selectedStage === 'wycena' && (
@@ -774,7 +868,7 @@ export function OrderDetailDrawer({
                     value={matDraft.supplier}
                     onChange={(e) => setMatDraft({ ...matDraft, supplier: e.target.value })}
                     placeholder="Dostawca"
-                    className="rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-2 text-zinc-100"
+                    className="sm:col-span-2 rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-2 text-zinc-100"
                   />
                   <input
                     type="date"
@@ -784,12 +878,28 @@ export function OrderDetailDrawer({
                     }
                     className="rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-2 text-zinc-100"
                   />
+                  <AmountFields className="sm:col-span-4" value={matAmount} onChange={setMatAmount} />
+                  <label className="min-w-0 text-zinc-400">
+                    Kategoria
+                    <select
+                      value={matCategory}
+                      onChange={(e) => setMatCategory(e.target.value)}
+                      className="mt-1 block w-full h-10 rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 text-sm text-zinc-100"
+                    >
+                      {COST_CATEGORIES.map((c) => (
+                        <option key={c.value} value={c.value}>
+                          {c.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
                   <button
                     type="submit"
-                    className="rounded-lg bg-brand-500 text-zinc-950 font-semibold px-3 py-2"
+                    className="self-end h-10 rounded-lg bg-brand-500 text-zinc-950 font-semibold px-3"
                   >
                     Dodaj
                   </button>
+                  {matMessage && <p className="sm:col-span-6 text-yellow-300">{matMessage}</p>}
                 </form>
               )}
 
@@ -819,6 +929,22 @@ export function OrderDetailDrawer({
                         </option>
                       ))}
                     </select>
+                    {moneyReady && (
+                      <MaterialCost
+                        costs={costs.filter((c) => c.material_id === m.id)}
+                        canAdd={canAddCost(normalizedRole)}
+                        canDelete={canDeleteThisCost}
+                        onAdd={(cost) =>
+                          onAddCost(order.id, {
+                            ...cost,
+                            material_id: m.id,
+                            description: m.material_type.slice(0, 500),
+                            stage_key: 'zamowienie_materialow',
+                          })
+                        }
+                        onDelete={onDeleteCost}
+                      />
+                    )}
                   </div>
                 ))}
               </div>

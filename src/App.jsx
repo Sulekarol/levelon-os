@@ -21,6 +21,7 @@ import { FinanceView } from './components/FinanceView';
 import { BackupCard } from './components/BackupCard';
 import { ChangePassword } from './components/ChangePassword';
 import { makeThumbnail, shrinkImage, thumbPath } from './lib/images';
+import { categoryLabel, formatMoney } from './lib/finance';
 
 // Miniaturka jest dodatkiem: gdy się nie uda, plik i tak jest zapisany.
 async function uploadThumbnail(storagePath, file) {
@@ -209,6 +210,9 @@ export default function App() {
   const [activeOrderId, setActiveOrderId] = useState(null);
   const [projectVersions, setProjectVersions] = useState([]);
   const [materials, setMaterials] = useState([]);
+  // koszty trzymamy razem z numerem zamówienia, żeby nie pokazać kwot od poprzedniego
+  const [orderCosts, setOrderCosts] = useState({ orderId: null, items: [], error: '' });
+  const [costsVersion, setCostsVersion] = useState(0); // odświeża zakładkę Finanse po zmianach w karcie
   const [comments, setComments] = useState([]);
   const [history, setHistory] = useState([]);
   const [scheduleChanges, setScheduleChanges] = useState([]);
@@ -272,14 +276,16 @@ export default function App() {
 
   const loadOrderDetails = useCallback(async (orderId) => {
     if (!orderId) return;
-    const [versionsRes, materialsRes, commentsRes, historyRes, scheduleRes] =
+    const [versionsRes, materialsRes, commentsRes, historyRes, scheduleRes, costsRes] =
       await Promise.all([
         supabase.from('wersje_projektu').select('*').eq('zamowienie_id', orderId).order('version_no', { ascending: false }),
         supabase.from('materialy_zamowienia').select('*').eq('zamowienie_id', orderId).order('planned_delivery_date', { ascending: true }),
         supabase.from('komentarze_etapu').select('*').eq('zamowienie_id', orderId).order('created_at', { ascending: true }),
         supabase.from('historia_zmian').select('*').eq('zamowienie_id', orderId).order('created_at', { ascending: false }),
         supabase.from('zmiany_terminow').select('*').eq('zamowienie_id', orderId).order('created_at', { ascending: false }),
+        supabase.from('koszty').select('*').eq('zamowienie_id', orderId).order('cost_date', { ascending: false }).order('created_at', { ascending: false }),
       ]);
+    setOrderCosts({ orderId, items: costsRes.data || [], error: costsRes.error?.message || '' });
     setProjectVersions(versionsRes.data || []);
     setMaterials(materialsRes.data || []);
     setComments(commentsRes.data || []);
@@ -624,14 +630,48 @@ export default function App() {
     await Promise.all([loadBoardData(currentRole), loadOrderDetails(orderId)]);
   }
 
-  async function handleAddMaterial(orderId, payload) {
-    const { error } = await supabase.from('materialy_zamowienia').insert({
-      ...payload,
-      zamowienie_id: orderId,
-      updated_by: session.user.id,
-    });
-    if (error) return showToast(`Błąd zapisu: ${error.message}`);
+  async function insertCost(orderId, cost) {
+    const { error } = await supabase.from('koszty').insert({ ...cost, zamowienie_id: orderId });
+    if (!error) setCostsVersion((v) => v + 1);
+    return error;
+  }
+
+  async function handleAddCost(orderId, cost) {
+    const error = await insertCost(orderId, cost);
+    if (error) {
+      showToast(`Błąd zapisu kosztu: ${error.message}`);
+      return false;
+    }
     await loadOrderDetails(orderId);
+    showToast('Zapisano koszt.');
+    return true;
+  }
+
+  async function handleDeleteCost(cost) {
+    const question = `Usunąć koszt ${formatMoney(Number(cost.amount_net))} netto (${categoryLabel(cost.category)})?`;
+    if (!window.confirm(question)) return;
+    const { data, error } = await supabase.from('koszty').delete().eq('id', cost.id).select('id');
+    if (error) return showToast(`Błąd usuwania: ${error.message}`);
+    if (!data?.length) return showToast('Nie usunięto — baza nie daje takiego uprawnienia.');
+    setCostsVersion((v) => v + 1);
+    await loadOrderDetails(cost.zamowienie_id);
+    showToast('Usunięto koszt.');
+  }
+
+  async function handleAddMaterial(orderId, payload, cost) {
+    const { data, error } = await supabase
+      .from('materialy_zamowienia')
+      .insert({ ...payload, zamowienie_id: orderId, updated_by: session.user.id })
+      .select('id')
+      .single();
+    if (error) {
+      showToast(`Błąd zapisu: ${error.message}`);
+      return false;
+    }
+    const costError = cost ? await insertCost(orderId, { ...cost, material_id: data.id }) : null;
+    await loadOrderDetails(orderId);
+    if (costError) showToast(`Materiał dodany, ale koszt się nie zapisał: ${costError.message}`);
+    return true;
   }
 
   async function handleUpdateMaterial(materialId, patch) {
@@ -803,6 +843,7 @@ export default function App() {
         {topTab === 'finanse' && canViewFinance(currentRole) && (
           <FinanceView
             orders={orders}
+            refreshKey={costsVersion}
             canEditQuote={canSetPrice(currentRole)}
             onOpenOrder={setActiveOrderId}
             onToast={showToast}
@@ -851,7 +892,14 @@ export default function App() {
       </main>
 
       <OrderDetailDrawer
+        key={activeOrderId || 'none'}
         order={activeOrder}
+        costs={orderCosts.orderId === activeOrderId ? orderCosts.items : []}
+        costsLoading={orderCosts.orderId !== activeOrderId}
+        costsError={orderCosts.orderId === activeOrderId ? orderCosts.error : ''}
+        userId={session.user.id}
+        onAddCost={handleAddCost}
+        onDeleteCost={handleDeleteCost}
         role={currentRole}
         users={users}
         projectVersions={projectVersions}
