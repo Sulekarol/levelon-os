@@ -8,7 +8,6 @@ import {
   canAddComment,
   canAddCost,
   canDeleteCost,
-  canViewFinance,
   canDeleteFile,
   canDeleteOrder,
   canDeleteComment,
@@ -234,8 +233,7 @@ export function OrderDetailDrawer({
     normalizedRole === ROLES.BIURO ||
     normalizedRole === ROLES.WSPOLNIK;
 
-  // pasek „ile warty projekt, ile wydaliśmy” — dla ról z dostępem do finansów
-  const showMoney = canViewFinance(normalizedRole);
+  // pasek „ile warty projekt, ile wydaliśmy”
   const costTotal = sumCosts(costs);
   // w pasku pełne złote, żeby duże kwoty mieściły się na telefonie (grosze są na liście)
   const projectNet = Math.round(Number(order.quote_amount_net) || 0);
@@ -397,27 +395,25 @@ export function OrderDetailDrawer({
             </button>
           </div>
 
-          {showMoney && (
-            <div className="grid w-full grid-cols-3 *:min-w-0 divide-x divide-zinc-800 rounded-lg border border-zinc-800 bg-zinc-950">
-              <HeaderMoney label="Projekt netto" value={projectNet ? formatMoney(projectNet) : 'brak kwoty'} />
-              <button
-                type="button"
-                onClick={() => costsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-                className="text-left"
-              >
-                <HeaderMoney
-                  label="Koszty netto"
-                  value={moneyReady ? formatMoney(Math.round(costTotal.net)) : '…'}
-                  note={moneyReady ? `brutto ${formatMoney(Math.round(costTotal.gross))}` : undefined}
-                />
-              </button>
+          <div className="grid w-full grid-cols-3 *:min-w-0 divide-x divide-zinc-800 rounded-lg border border-zinc-800 bg-zinc-950">
+            <HeaderMoney label="Projekt netto" value={projectNet ? formatMoney(projectNet) : 'brak kwoty'} />
+            <button
+              type="button"
+              onClick={() => costsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+              className="text-left"
+            >
               <HeaderMoney
-                label="Zostaje netto"
-                value={moneyReady && projectNet ? formatMoney(leftNet) : '—'}
-                bad={moneyReady && projectNet > 0 && leftNet < 0}
+                label="Koszty netto"
+                value={moneyReady ? formatMoney(Math.round(costTotal.net)) : '…'}
+                note={moneyReady ? `brutto ${formatMoney(Math.round(costTotal.gross))}` : undefined}
               />
-            </div>
-          )}
+            </button>
+            <HeaderMoney
+              label="Zostaje netto"
+              value={moneyReady && projectNet ? formatMoney(leftNet) : '—'}
+              bad={moneyReady && projectNet > 0 && leftNet < 0}
+            />
+          </div>
         </div>
 
         {/* Oś 8 etapów procesu */}
@@ -575,7 +571,6 @@ export function OrderDetailDrawer({
               error={costsError}
               materials={materials}
               stageKey={selectedStage}
-              showTotal={showMoney}
               canAdd={canAddCost(normalizedRole)}
               canDelete={canDeleteThisCost}
               onAdd={(cost) => onAddCost(order.id, cost)}

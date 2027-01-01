@@ -128,8 +128,8 @@ export function canViewFinance(role) {
   return [ROLES.ADMIN, ROLES.WLASCICIEL, ROLES.WSPOLNIK].includes(normalizeRole(role));
 }
 
-// koszt do zamówienia dopisze każda rola; biuro widzi tylko koszty materiałów i własne wpisy,
-// usuwa tylko własne — musi zgadzać się z politykami RLS tabeli `koszty`
+// koszty zamówienia widzi i dopisuje każda rola (biuro bez kosztów firmowych z zakładki Finanse),
+// biuro usuwa tylko własne wpisy — musi zgadzać się z politykami RLS tabeli `koszty`
 export function canAddCost(role) {
   return Boolean(normalizeRole(role));
 }

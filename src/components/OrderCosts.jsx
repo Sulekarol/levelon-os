@@ -17,7 +17,7 @@ const INPUT = 'mt-1 block w-full min-w-0 h-10 rounded-lg border border-zinc-700 
 const SHORT = 3;
 
 // wszystkie koszty zamówienia; widoczne na każdym etapie
-export function OrderCosts({ costs, loading, error, materials, stageKey, showTotal, canAdd, canDelete, onAdd, onDelete }) {
+export function OrderCosts({ costs, loading, error, materials, stageKey, canAdd, canDelete, onAdd, onDelete }) {
   const [draft, setDraft] = useState(null); // null = formularz zwinięty
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
@@ -60,14 +60,10 @@ export function OrderCosts({ costs, loading, error, materials, stageKey, showTot
       <div className="flex items-start justify-between gap-3">
         <div>
           <h3 className="text-sm font-bold text-zinc-100">Koszty projektu ({loading ? '…' : costs.length})</h3>
-          {showTotal ? (
-            !loading && (
-              <p className="mt-0.5 text-zinc-300">
-                Razem: <b className="text-zinc-100">{formatMoney(total.net)}</b> netto · {formatMoney(total.gross)} brutto
-              </p>
-            )
-          ) : (
-            <p className="mt-0.5 text-zinc-500">Widzisz koszty materiałów i własne wpisy.</p>
+          {!loading && (
+            <p className="mt-0.5 text-zinc-300">
+              Razem: <b className="text-zinc-100">{formatMoney(total.net)}</b> netto · {formatMoney(total.gross)} brutto
+            </p>
           )}
         </div>
         {canAdd && (
