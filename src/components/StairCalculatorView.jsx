@@ -26,7 +26,7 @@ const COATING_TYPES = [
   { key: 'surowa', label: 'Stal surowa (bez malowania)', multiplier: 0.9 },
 ];
 
-const STANDARD_MARGIN_PCT = 25;
+const DEFAULT_MARGIN_PCT = 0; // marżę dolicza się świadomie, ręcznie
 
 export function StairCalculatorView({ onSendToOrders, canSetMargin }) {
   const [sending, setSending] = useState(false);
@@ -39,9 +39,9 @@ export function StairCalculatorView({ onSendToOrders, canSetMargin }) {
   const [windersCount, setWindersCount] = useState(0); // stopnie zabiegowe
   const [includeAssembly, setIncludeAssembly] = useState(true);
   const [distanceKm, setDistanceKm] = useState(40);
-  const [ownMarginPct, setMarginPct] = useState(STANDARD_MARGIN_PCT);
-  // bez uprawnienia obowiązuje zawsze marża standardowa
-  const marginPct = canSetMargin ? ownMarginPct : STANDARD_MARGIN_PCT;
+  const [ownMarginPct, setMarginPct] = useState(DEFAULT_MARGIN_PCT);
+  // bez uprawnienia wycena jest zawsze bez marży
+  const marginPct = canSetMargin ? ownMarginPct : DEFAULT_MARGIN_PCT;
   const [vatRate, setVatRate] = useState(8); // 8% budownictwo mieszkaniowe / 23% standard
   const [notes, setNotes] = useState('');
 
@@ -67,8 +67,10 @@ export function StairCalculatorView({ onSendToOrders, canSetMargin }) {
     const transportCost = includeAssembly ? km * 2 * 4 : 0;
 
     const baseCost = rawStructureCost + woodCost + balustradeCost + assemblyCost + transportCost;
-    const netTotal = Math.round((baseCost * (1 + margin / 100)) / 50) * 50;
-    const profitNet = netTotal - baseCost;
+    // bez marży cena to dokładnie koszt: zaokrąglenie do 50 zł mogłoby zejść poniżej kosztu
+    const netTotal =
+      margin > 0 ? Math.round((baseCost * (1 + margin / 100)) / 50) * 50 : Math.round(baseCost);
+    const profitNet = margin > 0 ? netTotal - baseCost : 0;
     const grossTotal = Math.round(netTotal * (1 + vatRate / 100));
 
     return {
