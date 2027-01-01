@@ -776,15 +776,16 @@ export default function App() {
 
        {topTab === 'kalkulator' && (
           <StairCalculatorView
-            canSetMargin={canSetPrice(currentRole)}
+            canSetPrice={canSetPrice(currentRole)}
             onSendToOrders={handleCreateFromCalculator}
+            onToast={showToast}
           />
         )}
 
         {topTab === 'finanse' && canViewFinance(currentRole) && (
           <FinanceView
             orders={orders}
-            canEditQuote={canEditStage(currentRole, 'wycena')}
+            canEditQuote={canSetPrice(currentRole)}
             onOpenOrder={setActiveOrderId}
             onToast={showToast}
           />

@@ -1,34 +1,41 @@
-import React, { useMemo, useState } from 'react';
-
-const STRUCTURE_TYPES = [
-  { key: 'belka_centralna', label: 'Belka centralna', basePerStep: 420 },
-  { key: 'blacha_policzkowa', label: 'Blacha policzkowa (policzki)', basePerStep: 520 },
-  { key: 'zygzak', label: 'Konstrukcja zygzak', basePerStep: 610 },
-];
-
-const WOOD_TYPES = [
-  { key: 'brak', label: 'Bez stopni (sama konstrukcja)', pricePerStep: 0 },
-  { key: 'jesion', label: 'Jesion', pricePerStep: 360 },
-  { key: 'dab_rustykalny', label: 'Dąb rustykalny', pricePerStep: 420 },
-  { key: 'dab_aa', label: 'Dąb klasa AA', pricePerStep: 510 },
-];
-
-const BALUSTRADE_TYPES = [
-  { key: 'brak', label: 'Brak balustrady', pricePerMeter: 0 },
-  { key: 'pionowe', label: 'Balustrada pionowa (pręty/profile)', pricePerMeter: 650 },
-  { key: 'poziome', label: 'Balustrada pozioma (linki/profile)', pricePerMeter: 580 },
-  { key: 'szklo', label: 'Balustrada całoszklana', pricePerMeter: 1150 },
-];
-
-const COATING_TYPES = [
-  { key: 'proszkowe_standard', label: 'Malowanie proszkowe (RAL standard)', multiplier: 1.0 },
-  { key: 'proszkowe_struktura', label: 'Malowanie proszkowe (struktura/mat)', multiplier: 1.08 },
-  { key: 'surowa', label: 'Stal surowa (bez malowania)', multiplier: 0.9 },
-];
+import { useEffect, useMemo, useState } from 'react';
+import { supabase } from '../supabaseClient';
+import {
+  BALUSTRADE_TYPES,
+  COATING_TYPES,
+  DEFAULT_PRICES,
+  STRUCTURE_TYPES,
+  WOOD_TYPES,
+  calculateQuote,
+  mergePrices,
+} from '../lib/pricing';
+import { PriceListView } from './PriceListView';
 
 const DEFAULT_MARGIN_PCT = 0; // marżę dolicza się świadomie, ręcznie
 
-export function StairCalculatorView({ onSendToOrders, canSetMargin }) {
+// stawki ustawione przez wspólników, pobierane przy każdym wejściu w Kalkulator
+function usePriceList() {
+  const [version, setVersion] = useState(0);
+  const [loaded, setLoaded] = useState({ version: -1, prices: DEFAULT_PRICES, error: '' });
+  useEffect(() => {
+    let active = true;
+    supabase
+      .from('cennik')
+      .select('klucz, wartosc')
+      .then(({ data, error }) => {
+        if (active) setLoaded({ version, prices: mergePrices(data || []), error: error?.message || '' });
+      });
+    return () => {
+      active = false;
+    };
+  }, [version]);
+  const status = loaded.version !== version ? 'loading' : loaded.error ? 'error' : 'ready';
+  return { prices: loaded.prices, status, reload: () => setVersion((v) => v + 1) };
+}
+
+export function StairCalculatorView({ onSendToOrders, canSetPrice, onToast }) {
+  const priceList = usePriceList();
+  const [editingPrices, setEditingPrices] = useState(false);
   const [sending, setSending] = useState(false);
   const [stepsCount, setStepsCount] = useState(16);
   const [structureKey, setStructureKey] = useState('belka_centralna');
@@ -41,66 +48,47 @@ export function StairCalculatorView({ onSendToOrders, canSetMargin }) {
   const [distanceKm, setDistanceKm] = useState(40);
   const [ownMarginPct, setMarginPct] = useState(DEFAULT_MARGIN_PCT);
   // bez uprawnienia wycena jest zawsze bez marży
-  const marginPct = canSetMargin ? ownMarginPct : DEFAULT_MARGIN_PCT;
+  const marginPct = canSetPrice ? ownMarginPct : DEFAULT_MARGIN_PCT;
   const [vatRate, setVatRate] = useState(8); // 8% budownictwo mieszkaniowe / 23% standard
   const [notes, setNotes] = useState('');
 
-  const calc = useMemo(() => {
-    const steps = Math.max(1, Number(stepsCount) || 0);
-    const winders = Math.max(0, Math.min(steps, Number(windersCount) || 0));
-    const meters = Math.max(0, Number(balustradeMeters) || 0);
-    const km = Math.max(0, Number(distanceKm) || 0);
-    const margin = Math.max(0, Number(marginPct) || 0);
+  const { prices, status, reload } = priceList;
+  const ready = status === 'ready';
+  const rate = (key, unit) => (ready ? ` (${prices[key].toLocaleString('pl-PL')} ${unit})` : '');
 
-    const structure = STRUCTURE_TYPES.find((s) => s.key === structureKey) || STRUCTURE_TYPES[0];
-    const wood = WOOD_TYPES.find((w) => w.key === woodKey) || WOOD_TYPES[0];
-    const balustrade = BALUSTRADE_TYPES.find((b) => b.key === balustradeKey) || BALUSTRADE_TYPES[0];
-    const coating = COATING_TYPES.find((c) => c.key === coatingKey) || COATING_TYPES[0];
-
-    // Konstrukcja + dopłata za zabiegi (+120 zł/stopień zabiegowy)
-    const rawStructureCost = (steps * structure.basePerStep + winders * 120) * coating.multiplier;
-    const woodCost = steps * wood.pricePerStep + winders * (wood.pricePerStep > 0 ? 150 : 0);
-    const balustradeCost = meters * balustrade.pricePerMeter;
-
-    // Montaż i logistyka (2x trasa w obie strony: 4 zł/km)
-    const assemblyCost = includeAssembly ? 2200 + steps * 90 : 0;
-    const transportCost = includeAssembly ? km * 2 * 4 : 0;
-
-    const baseCost = rawStructureCost + woodCost + balustradeCost + assemblyCost + transportCost;
-    // bez marży cena to dokładnie koszt: zaokrąglenie do 50 zł mogłoby zejść poniżej kosztu
-    const netTotal =
-      margin > 0 ? Math.round((baseCost * (1 + margin / 100)) / 50) * 50 : Math.round(baseCost);
-    const profitNet = margin > 0 ? netTotal - baseCost : 0;
-    const grossTotal = Math.round(netTotal * (1 + vatRate / 100));
-
-    return {
-      rawStructureCost,
-      woodCost,
-      balustradeCost,
-      assemblyCost,
-      transportCost,
-      baseCost,
-      profitNet,
-      netTotal,
-      grossTotal,
-      structureLabel: structure.label,
-      woodLabel: wood.label,
-      balustradeLabel: balustrade.label,
-      coatingLabel: coating.label,
-    };
-  }, [
-    stepsCount,
-    structureKey,
-    woodKey,
-    balustradeKey,
-    balustradeMeters,
-    coatingKey,
-    windersCount,
-    includeAssembly,
-    distanceKm,
-    marginPct,
-    vatRate,
-  ]);
+  const calc = useMemo(
+    () =>
+      calculateQuote(
+        {
+          stepsCount,
+          structureKey,
+          woodKey,
+          balustradeKey,
+          balustradeMeters,
+          coatingKey,
+          windersCount,
+          includeAssembly,
+          distanceKm,
+          marginPct,
+          vatRate,
+        },
+        prices
+      ),
+    [
+      stepsCount,
+      structureKey,
+      woodKey,
+      balustradeKey,
+      balustradeMeters,
+      coatingKey,
+      windersCount,
+      includeAssembly,
+      distanceKm,
+      marginPct,
+      vatRate,
+      prices,
+    ]
+  );
 
   async function handleTransfer() {
     const scopeParts = [
@@ -123,6 +111,20 @@ export function StairCalculatorView({ onSendToOrders, canSetMargin }) {
     setSending(false);
   }
 
+  if (editingPrices) {
+    return (
+      <PriceListView
+        prices={prices}
+        onClose={() => setEditingPrices(false)}
+        onSaved={() => {
+          setEditingPrices(false);
+          reload();
+          onToast('Zapisano cennik.');
+        }}
+      />
+    );
+  }
+
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
       {/* Lewa kolumna: parametry */}
@@ -134,9 +136,21 @@ export function StairCalculatorView({ onSendToOrders, canSetMargin }) {
               Szybka kalkulacja konstrukcji stalowej, stopni drewnianych, balustrady i montażu.
             </p>
           </div>
-          <span className="text-[11px] px-2 py-0.5 rounded bg-zinc-950 border border-zinc-800 text-zinc-400">
-            Ceny orientacyjne netto
-          </span>
+          <div className="flex items-center gap-2">
+            <span className="text-[11px] px-2 py-0.5 rounded bg-zinc-950 border border-zinc-800 text-zinc-400">
+              Ceny orientacyjne netto
+            </span>
+            {canSetPrice && (
+              <button
+                type="button"
+                onClick={() => setEditingPrices(true)}
+                disabled={!ready}
+                className="rounded-lg border border-brand-500/60 px-3 py-1.5 text-xs font-semibold text-brand-400 hover:bg-zinc-900 disabled:opacity-40"
+              >
+                Cennik
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
@@ -149,7 +163,7 @@ export function StairCalculatorView({ onSendToOrders, canSetMargin }) {
             >
               {STRUCTURE_TYPES.map((s) => (
                 <option key={s.key} value={s.key}>
-                  {s.label} ({s.basePerStep} zł/st.)
+                  {s.label + rate(`konstrukcja.${s.key}`, 'zł/st.')}
                 </option>
               ))}
             </select>
@@ -164,7 +178,7 @@ export function StairCalculatorView({ onSendToOrders, canSetMargin }) {
             >
               {WOOD_TYPES.map((w) => (
                 <option key={w.key} value={w.key}>
-                  {w.label} {w.pricePerStep > 0 ? `(${w.pricePerStep} zł/st.)` : ''}
+                  {w.label + ('price' in w ? rate(`stopnie.${w.key}`, 'zł/st.') : '')}
                 </option>
               ))}
             </select>
@@ -203,7 +217,7 @@ export function StairCalculatorView({ onSendToOrders, canSetMargin }) {
             >
               {BALUSTRADE_TYPES.map((b) => (
                 <option key={b.key} value={b.key}>
-                  {b.label} {b.pricePerMeter > 0 ? `(${b.pricePerMeter} zł/mb)` : ''}
+                  {b.label + ('price' in b ? rate(`balustrada.${b.key}`, 'zł/mb') : '')}
                 </option>
               ))}
             </select>
@@ -281,11 +295,11 @@ export function StairCalculatorView({ onSendToOrders, canSetMargin }) {
               min="0"
               max="200"
               value={marginPct}
-              disabled={!canSetMargin}
+              disabled={!canSetPrice}
               onChange={(e) => setMarginPct(e.target.value)}
               className="w-full rounded-lg border border-zinc-700 bg-zinc-950 disabled:opacity-40 px-3 py-2 text-zinc-100"
             />
-            {!canSetMargin && (
+            {!canSetPrice && (
               <span className="block text-zinc-500">Zmieniają ją wspólnicy i administrator.</span>
             )}
           </label>
@@ -310,18 +324,28 @@ export function StairCalculatorView({ onSendToOrders, canSetMargin }) {
             Podsumowanie wyceny
           </h3>
 
-          <div className="divide-y divide-zinc-800 text-xs">
+          {status === 'loading' && <p className="text-xs text-zinc-400">Wczytuję cennik…</p>}
+          {status === 'error' && (
+            <div role="alert" className="space-y-2 text-xs text-red-300">
+              <p>Nie udało się pobrać cennika, więc wycena jest wstrzymana.</p>
+              <button type="button" onClick={reload} className="rounded-lg border border-zinc-700 px-3 py-2 text-zinc-200">
+                Spróbuj ponownie
+              </button>
+            </div>
+          )}
+
+          <div className={`divide-y divide-zinc-800 text-xs ${ready ? '' : 'hidden'}`}>
             <Row label="Konstrukcja stalowa" value={calc.rawStructureCost} />
             <Row label="Stopnie drewniane" value={calc.woodCost} />
             <Row label="Balustrada" value={calc.balustradeCost} />
             <Row label="Montaż" value={calc.assemblyCost} />
             <Row label="Dojazd (tam i z powrotem)" value={calc.transportCost} />
-            <Row label="Koszt bazowy (netto)" value={calc.baseCost} strong />
+            <Row label="Razem z cennika (netto)" value={calc.baseCost} strong />
             <Row label={`Marża (${marginPct}%)`} value={calc.profitNet} accent />
           </div>
         </div>
 
-        <div className="space-y-3 pt-3 border-t border-zinc-800">
+        <div className={`space-y-3 pt-3 border-t border-zinc-800 ${ready ? '' : 'hidden'}`}>
           <div className="flex items-baseline justify-between">
             <span className="text-xs text-zinc-400">Cena netto</span>
             <span className="text-2xl font-black text-zinc-100 font-mono">

@@ -2,6 +2,7 @@
 // Czyta z uprawnieniami zalogowanej osoby (RLS), więc pełna jest u administratora.
 import { strToU8, zipSync } from 'fflate';
 import { buildXlsx } from './xlsx';
+import { PRICE_GROUPS } from './pricing';
 import { MATERIAL_STATUSES, PRODUCTION_STATUSES, ROLE_LABELS, stageLabel } from './workflow';
 
 const BUCKET = 'levelon-media';
@@ -11,6 +12,7 @@ const TABLES = [
   ['zamowienia', 'Zamówienia'],
   ['klienci', 'Klienci'],
   ['koszty', 'Koszty'],
+  ['cennik', 'Cennik'],
   ['materialy_zamowienia', 'Materiały'],
   ['produkcja_etapy', 'Produkcja'],
   ['komentarze_etapu', 'Komentarze'],
@@ -30,7 +32,7 @@ const NAMES = {
   changed_by_email: 'Zmienił (e-mail)', updated_by: 'Ostatnio zmienił', responsible_user_id: 'Odpowiedzialny',
   amount_net: 'Kwota netto', cost_date: 'Data kosztu', category: 'Kategoria', description: 'Opis', notes: 'Uwagi',
   email: 'E-mail', phone: 'Telefon', name: 'Nazwa', role: 'Rola', is_active: 'Aktywny', full_name: 'Imię i nazwisko',
-  display_name: 'Nazwa', material_type: 'Materiał', quantity: 'Ilość', unit: 'Jednostka', supplier: 'Dostawca',
+  display_name: 'Nazwa', klucz: 'Pozycja', wartosc: 'Stawka', material_type: 'Materiał', quantity: 'Ilość', unit: 'Jednostka', supplier: 'Dostawca',
   status: 'Status', track: 'Tor', stage_key: 'Etap', field_name: 'Pole', old_value: 'Było', new_value: 'Jest',
   planned_delivery_date: 'Planowana dostawa', started_at: 'Rozpoczęto', finished_at: 'Skończono',
   target_date: 'Termin', coating_color: 'Kolor powłoki', coating_type: 'Rodzaj powłoki',
@@ -49,6 +51,9 @@ const HIDDEN = ['id', 'client_id', 'user_id'];
 const PEOPLE = ['created_by', 'changed_by', 'updated_by', 'responsible_user_id', 'author_id', 'quote_accepted_by', 'project_approved_internally_by', 'approved_by'];
 // w Excelu polskie nazwy zamiast kluczy z bazy; dane.json zostaje bez zmian
 const STATUSES = Object.fromEntries([...MATERIAL_STATUSES, ...PRODUCTION_STATUSES].map((s) => [s.value, s.label]));
+const PRICE_NAMES = Object.fromEntries(
+  PRICE_GROUPS.flatMap((g) => g.items.map((i) => [i.key, `${g.title}: ${i.label} (${i.unit})`]))
+);
 const ALREADY_PACKED = /\.(jpe?g|png|heic|heif|webp|gif|pdf|xlsx|docx|zip|mp4|mov)$/i;
 
 const warsaw = (date) =>
@@ -104,6 +109,7 @@ function sheets(data, fileCount, now) {
     if (col === 'zamowienie_id') return orders.get(v) || v;
     if (col === 'current_stage' || col === 'stage_key') return stageLabel(v);
     if (col === 'status') return STATUSES[v] || v;
+    if (col === 'klucz') return PRICE_NAMES[v] || v;
     if (col === 'stage_status') return String(v).replace(/_/g, ' ');
     if (col === 'role') return ROLE_LABELS[v] || v;
     if (PEOPLE.includes(col)) return people.get(v) || v;

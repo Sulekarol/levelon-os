@@ -178,7 +178,7 @@ export function FinanceView({ orders, canEditQuote, onOpenOrder, onToast }) {
             Zaakceptowane zamówienia bez kwoty: {data.salesWithoutAmount}. Nie liczą się do przychodu.{' '}
             {canEditQuote
               ? 'Otwórz je z listy „Przychody” i wpisz kwotę w kroku „1. Wycena”.'
-              : 'Kwotę może uzupełnić administrator lub biuro.'}
+              : 'Kwotę może uzupełnić wspólnik lub administrator.'}
           </div>
         )}
 
