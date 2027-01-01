@@ -44,7 +44,7 @@ function DashboardFallback({ orders, tracksByOrderId, onOpenOrder, onGoToCalcula
         </div>
         <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4">
           <div className="text-xs text-zinc-400">W trakcie produkcji (tory)</div>
-          <div className="text-2xl font-bold text-orange-400 mt-1">{activeProductionCount}</div>
+          <div className="text-2xl font-bold text-brand-400 mt-1">{activeProductionCount}</div>
         </div>
         <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4 flex items-center justify-between">
           <div>
@@ -54,7 +54,7 @@ function DashboardFallback({ orders, tracksByOrderId, onOpenOrder, onGoToCalcula
           <button
             type="button"
             onClick={onGoToCalculator}
-            className="rounded-lg bg-orange-500 text-zinc-950 font-semibold px-3 py-1.5 text-xs"
+            className="rounded-lg bg-brand-500 text-zinc-950 font-semibold px-3 py-1.5 text-xs"
           >
             Otwórz
           </button>
@@ -72,11 +72,11 @@ function DashboardFallback({ orders, tracksByOrderId, onOpenOrder, onGoToCalcula
               className="w-full py-2.5 flex items-center justify-between gap-3 text-left hover:bg-zinc-950/60 px-2 rounded"
             >
               <div>
-                <span className="font-mono text-orange-400 mr-2">{order.order_number}</span>
+                <span className="font-mono text-brand-400 mr-2">{order.order_number}</span>
                 <span className="text-zinc-100 font-medium">{order.client_name}</span>
                 <span className="text-zinc-400 ml-2">· {order.city}</span>
               </div>
-              <span className={clock.isOverdue ? 'text-red-300 font-semibold' : 'text-orange-200'}>
+              <span className={clock.isOverdue ? 'text-red-300 font-semibold' : 'text-brand-200'}>
                 {clock.label}
               </span>
             </button>
@@ -140,7 +140,7 @@ function CalculatorFallback({ initialDraft, onSendToOrders }) {
             scope_summary: notes,
           })
         }
-        className="rounded-lg bg-orange-500 text-zinc-950 font-semibold px-4 py-2 text-xs"
+        className="rounded-lg bg-brand-500 text-zinc-950 font-semibold px-4 py-2 text-xs"
       >
         Utwórz zamówienie z tej wyceny
       </button>
@@ -673,7 +673,7 @@ export default function App() {
       <header className="sticky top-0 z-30 border-b border-zinc-800 bg-zinc-950/95 backdrop-blur px-3 sm:px-4 py-3 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2 sm:gap-3">
           <img src="/favicon.svg" alt="" className="h-8 w-8 rounded-md" />
-          <span className="font-black tracking-wider text-orange-500 text-base sm:text-lg">LEVELON OS</span>
+          <span className="font-black tracking-wider text-brand-500 text-base sm:text-lg">LEVELON OS</span>
           <span className="text-xs px-2 py-0.5 rounded bg-zinc-900 border border-zinc-800 text-zinc-300">
             {ROLE_LABELS[currentRole] || currentRole}
           </span>
@@ -695,7 +695,7 @@ export default function App() {
               onClick={() => setTopTab(tab.key)}
               className={`whitespace-nowrap px-1 min-[390px]:px-1.5 sm:px-3 py-1.5 rounded-lg text-xs font-medium ${
                 topTab === tab.key
-                  ? 'bg-orange-500 text-zinc-950 font-semibold'
+                  ? 'bg-brand-500 text-zinc-950 font-semibold'
                   : 'text-zinc-300 hover:bg-zinc-900'
               }`}
             >
@@ -717,7 +717,7 @@ export default function App() {
       </header>
 
       {toast && (
-        <div className="fixed bottom-4 right-4 z-[60] rounded-xl border border-orange-500/50 bg-zinc-900 px-4 py-2.5 text-xs text-orange-200 shadow-lg">
+        <div className="fixed bottom-4 right-4 z-[60] rounded-xl border border-brand-500/50 bg-zinc-900 px-4 py-2.5 text-xs text-brand-200 shadow-lg">
           {toast}
         </div>
       )}
@@ -848,7 +848,7 @@ function LoginForm({ onLogin, error, loading }) {
     >
       <img src="/favicon.svg" alt="Logo LEVELON" className="h-20 w-20 mx-auto rounded-2xl border border-zinc-800" />
       <div className="text-center">
-        <div className="text-xs font-mono text-orange-400">LEVELON.PL</div>
+        <div className="text-xs font-mono text-brand-400">LEVELON.PL</div>
         <h1 className="text-xl font-bold">Logowanie do LEVELON OS</h1>
       </div>
       {error && (
@@ -879,7 +879,7 @@ function LoginForm({ onLogin, error, loading }) {
       <button
         type="submit"
         disabled={loading}
-        className="w-full rounded-lg bg-orange-500 hover:bg-orange-600 disabled:opacity-50 text-zinc-950 font-semibold py-2 text-sm"
+        className="w-full rounded-lg bg-brand-500 hover:bg-brand-600 disabled:opacity-50 text-zinc-950 font-semibold py-2 text-sm"
       >
         {loading ? 'Logowanie...' : 'Zaloguj się'}
       </button>

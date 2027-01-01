@@ -294,9 +294,9 @@ export function StairCalculatorView({ onSendToOrders }) {
       </div>
 
       {/* Prawa kolumna: podsumowanie kosztów */}
-      <div className="rounded-xl border border-orange-500/40 bg-zinc-900/90 p-5 flex flex-col justify-between gap-5">
+      <div className="rounded-xl border border-brand-500/40 bg-zinc-900/90 p-5 flex flex-col justify-between gap-5">
         <div className="space-y-3">
-          <h3 className="text-sm font-bold text-orange-400 uppercase tracking-wider">
+          <h3 className="text-sm font-bold text-brand-400 uppercase tracking-wider">
             Podsumowanie wyceny
           </h3>
 
@@ -329,7 +329,7 @@ export function StairCalculatorView({ onSendToOrders }) {
             type="button"
             onClick={handleTransfer}
             disabled={sending}
-            className="w-full rounded-lg bg-orange-500 hover:bg-orange-600 text-zinc-950 font-semibold py-2.5 text-xs transition"
+            className="w-full rounded-lg bg-brand-500 hover:bg-brand-600 text-zinc-950 font-semibold py-2.5 text-xs transition"
           >
             {sending ? 'Dodaję…' : 'Dodaj do zamówień'}
           </button>

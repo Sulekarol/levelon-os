@@ -278,7 +278,7 @@ export function OrderDetailDrawer({
         <div className="px-5 py-4 border-b border-zinc-800 bg-zinc-900 flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2 text-xs">
-              <span className="font-mono text-orange-400 font-semibold">{form.order_number}</span>
+              <span className="font-mono text-brand-400 font-semibold">{form.order_number}</span>
               <span className="px-2 py-0.5 rounded bg-zinc-800 text-zinc-200">
                 Etap: {stageLabel(form.current_stage)}
               </span>
@@ -304,7 +304,7 @@ export function OrderDetailDrawer({
                   ? 'bg-zinc-950 border-zinc-800 text-zinc-400'
                   : clock.isOverdue
                   ? 'bg-red-500/15 border-red-500/40 text-red-200'
-                  : 'bg-orange-500/15 border-orange-500/40 text-orange-200'
+                  : 'bg-brand-500/15 border-brand-500/40 text-brand-200'
               }`}
             >
               {clock.label}
@@ -335,7 +335,7 @@ export function OrderDetailDrawer({
                 onClick={() => confirmLeave(() => setSelectedStage(st.key))}
                 className={`px-3 py-1.5 rounded-lg text-xs whitespace-nowrap border flex items-center gap-1.5 transition ${
                   active
-                    ? 'bg-orange-500 text-zinc-950 border-orange-400 font-semibold'
+                    ? 'bg-brand-500 text-zinc-950 border-brand-400 font-semibold'
                     : 'bg-zinc-950 text-zinc-300 border-zinc-800 hover:border-zinc-700'
                 }`}
               >
@@ -372,7 +372,7 @@ export function OrderDetailDrawer({
                   }
                 })
               }
-              className="w-full rounded-lg border border-orange-500/50 bg-orange-500/15 text-orange-200 px-4 py-2.5 text-sm font-semibold"
+              className="w-full rounded-lg border border-brand-500/50 bg-brand-500/15 text-brand-200 px-4 py-2.5 text-sm font-semibold"
             >
               Dalej: {nextStage.label} →
             </button>
@@ -409,7 +409,7 @@ export function OrderDetailDrawer({
                         reason: '',
                       })
                     }
-                    className="text-orange-400 hover:underline"
+                    className="text-brand-400 hover:underline"
                   >
                     Zmień termin 6 tyg.
                   </button>
@@ -435,7 +435,7 @@ export function OrderDetailDrawer({
 
           <section className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-4 space-y-2">
             <h3 className="text-sm font-bold text-zinc-100">Zdjęcia i pliki ({files.length})</h3>
-            <label className="block text-center rounded-lg border border-dashed border-orange-500/50 py-3 text-sm text-orange-300 cursor-pointer">
+            <label className="block text-center rounded-lg border border-dashed border-brand-500/50 py-3 text-sm text-brand-300 cursor-pointer">
               {uploading ? 'Wysyłam…' : '+ Dodaj zdjęcia lub Excel'}
               <input
                 type="file"
@@ -454,7 +454,7 @@ export function OrderDetailDrawer({
                 className="w-full flex justify-between gap-3 rounded-lg border border-zinc-800 px-3 py-2 text-left text-xs text-zinc-200"
               >
                 <span className="break-all">{f.name}</span>
-                <span className="text-orange-400 shrink-0">Otwórz</span>
+                <span className="text-brand-400 shrink-0">Otwórz</span>
               </button>
             ))}
           </section>
@@ -555,7 +555,7 @@ export function OrderDetailDrawer({
               {canEditSelectedStage && (
                 <button
                   type="submit"
-                  className="rounded-lg bg-orange-500 text-zinc-950 font-semibold px-4 py-2 text-sm"
+                  className="rounded-lg bg-brand-500 text-zinc-950 font-semibold px-4 py-2 text-sm"
                 >
                   Zapisz etap Wycena
                 </button>
@@ -579,7 +579,7 @@ export function OrderDetailDrawer({
                 </div>
                 <div>
                   <div className="text-xs text-zinc-400">Status wyceny</div>
-                  <div className="text-lg font-bold text-orange-400">{form.quote_status}</div>
+                  <div className="text-lg font-bold text-brand-400">{form.quote_status}</div>
                 </div>
                 <div>
                   <div className="text-xs text-zinc-400">Data akceptacji</div>
@@ -619,7 +619,7 @@ export function OrderDetailDrawer({
               {canEditSelectedStage && (
                 <button
                   type="submit"
-                  className="rounded-lg bg-orange-500 text-zinc-950 font-semibold px-4 py-2 text-sm"
+                  className="rounded-lg bg-brand-500 text-zinc-950 font-semibold px-4 py-2 text-sm"
                 >
                   Zapisz pomiary
                 </button>
@@ -655,7 +655,7 @@ export function OrderDetailDrawer({
                     <button
                       type="button"
                       onClick={() => onClientApproveProject(order.id)}
-                      className="rounded-lg bg-orange-500 hover:bg-orange-600 text-zinc-950 px-3 py-1.5 text-xs font-semibold"
+                      className="rounded-lg bg-brand-500 hover:bg-brand-600 text-zinc-950 px-3 py-1.5 text-xs font-semibold"
                     >
                       Akceptacja inwestora (start 6 tyg.)
                     </button>
@@ -681,7 +681,7 @@ export function OrderDetailDrawer({
                   />
                   <button
                     type="submit"
-                    className="rounded-lg bg-orange-500 text-zinc-950 font-semibold px-3 py-1.5 text-xs"
+                    className="rounded-lg bg-brand-500 text-zinc-950 font-semibold px-3 py-1.5 text-xs"
                   >
                     + Dodaj wersję
                   </button>
@@ -692,7 +692,7 @@ export function OrderDetailDrawer({
                 {projectVersions.map((v) => (
                   <div key={v.id} className="p-3 text-xs flex flex-wrap justify-between gap-2">
                     <div>
-                      <span className="font-mono text-orange-400 font-bold">v{v.version_no}</span>{' '}
+                      <span className="font-mono text-brand-400 font-bold">v{v.version_no}</span>{' '}
                       <span className="text-zinc-100 font-medium">{v.file_name}</span>
                       <div className="text-zinc-400 mt-0.5">{v.notes || 'Brak uwag'}</div>
                     </div>
@@ -701,7 +701,7 @@ export function OrderDetailDrawer({
                       <button
                         type="button"
                         onClick={() => onOpenProjectFile(v.storage_path)}
-                        className="rounded-lg border border-zinc-700 px-3 py-1.5 text-orange-400"
+                        className="rounded-lg border border-zinc-700 px-3 py-1.5 text-brand-400"
                       >
                         Otwórz
                       </button>
@@ -757,7 +757,7 @@ export function OrderDetailDrawer({
                   />
                   <button
                     type="submit"
-                    className="rounded-lg bg-orange-500 text-zinc-950 font-semibold px-3 py-2"
+                    className="rounded-lg bg-brand-500 text-zinc-950 font-semibold px-3 py-2"
                   >
                     Dodaj
                   </button>
@@ -943,7 +943,7 @@ export function OrderDetailDrawer({
                             await onSaveProductionTrack(order.id, block.key, t);
                             setFeedback(`Zapisano etap: ${block.title}.`);
                           }}
-                          className="rounded-lg bg-orange-500 text-zinc-950 font-semibold px-3 py-1.5 text-xs"
+                          className="rounded-lg bg-brand-500 text-zinc-950 font-semibold px-3 py-1.5 text-xs"
                         >
                           Zapisz {block.title}
                         </button>
@@ -1052,7 +1052,7 @@ export function OrderDetailDrawer({
                           await onSaveProductionTrack(order.id, PRODUCTION_TRACKS.MALARNIA, mal);
                           setFeedback('Zapisano malarnię.');
                         }}
-                        className="rounded-lg bg-orange-500 text-zinc-950 font-semibold px-4 py-2 text-xs"
+                        className="rounded-lg bg-brand-500 text-zinc-950 font-semibold px-4 py-2 text-xs"
                       >
                         Zapisz malarnię
                       </button>
@@ -1098,7 +1098,7 @@ export function OrderDetailDrawer({
               {canEditInstallSchedule && (
                 <button
                   type="submit"
-                  className="rounded-lg bg-orange-500 text-zinc-950 font-semibold px-4 py-2 text-sm"
+                  className="rounded-lg bg-brand-500 text-zinc-950 font-semibold px-4 py-2 text-sm"
                 >
                   Zapisz termin montażu
                 </button>
@@ -1173,7 +1173,7 @@ export function OrderDetailDrawer({
                 />
                 <button
                   type="submit"
-                  className="rounded-lg bg-orange-500 text-zinc-950 font-semibold px-4 py-2 text-xs"
+                  className="rounded-lg bg-brand-500 text-zinc-950 font-semibold px-4 py-2 text-xs"
                 >
                   Dodaj
                 </button>
@@ -1188,7 +1188,7 @@ export function OrderDetailDrawer({
                 >
                   <div className="space-y-1">
                     <div className="text-zinc-400">
-                      <span className="font-mono text-orange-400 font-bold">#{c.seq_no}</span> ·{' '}
+                      <span className="font-mono text-brand-400 font-bold">#{c.seq_no}</span> ·{' '}
                       <span className="text-zinc-200">{c.author_email}</span> ·{' '}
                       <span>{String(c.created_at || '').slice(0, 16).replace('T', ' ')}</span>
                     </div>
@@ -1249,7 +1249,7 @@ export function OrderDetailDrawer({
                 {history.map((h) => (
                   <div key={h.id} className="py-2 space-y-0.5">
                     <div className="text-zinc-300">
-                      <span className="font-mono text-orange-400">{h.stage_key}</span> ·{' '}
+                      <span className="font-mono text-brand-400">{h.stage_key}</span> ·{' '}
                       <span>{h.field_name}</span>
                     </div>
                     <div className="text-zinc-400">
@@ -1301,7 +1301,7 @@ export function OrderDetailDrawer({
               </button>
               <button
                 type="submit"
-                className="rounded-lg bg-orange-500 text-zinc-950 font-semibold px-4 py-1.5 text-xs"
+                className="rounded-lg bg-brand-500 text-zinc-950 font-semibold px-4 py-1.5 text-xs"
               >
                 Zapisz termin
               </button>
@@ -1323,7 +1323,7 @@ function InputField({ label, value, onChange, disabled, type = 'text', multiline
           value={value ?? ''}
           disabled={disabled}
           onChange={(e) => onChange?.(e.target.value)}
-          className="w-full rounded-lg border border-zinc-700 bg-zinc-950 disabled:bg-zinc-900 disabled:text-zinc-500 px-3 py-2 text-xs text-zinc-100 focus:border-orange-500 focus:outline-none"
+          className="w-full rounded-lg border border-zinc-700 bg-zinc-950 disabled:bg-zinc-900 disabled:text-zinc-500 px-3 py-2 text-xs text-zinc-100 focus:border-brand-500 focus:outline-none"
         />
       ) : (
         <input
@@ -1331,7 +1331,7 @@ function InputField({ label, value, onChange, disabled, type = 'text', multiline
           value={value ?? ''}
           disabled={disabled}
           onChange={(e) => onChange?.(e.target.value)}
-          className="w-full rounded-lg border border-zinc-700 bg-zinc-950 disabled:bg-zinc-900 disabled:text-zinc-500 px-3 py-2 text-xs text-zinc-100 focus:border-orange-500 focus:outline-none"
+          className="w-full rounded-lg border border-zinc-700 bg-zinc-950 disabled:bg-zinc-900 disabled:text-zinc-500 px-3 py-2 text-xs text-zinc-100 focus:border-brand-500 focus:outline-none"
         />
       )}
     </label>

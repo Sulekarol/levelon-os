@@ -18,7 +18,7 @@ function trackBadgeClass(status) {
     case 'gotowe':
       return 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40';
     case 'w_trakcie':
-      return 'bg-orange-500/15 text-orange-300 border-orange-500/40';
+      return 'bg-brand-500/15 text-brand-300 border-brand-500/40';
     case 'wstrzymane':
       return 'bg-red-500/15 text-red-300 border-red-500/40';
     default:
@@ -157,7 +157,7 @@ export function OrdersBoardView({
               setShowCreateForm(false);
             }}
             className={`flex items-center justify-center gap-2 rounded-lg py-2.5 font-medium ${
-              folder === item.key ? 'bg-orange-500 text-zinc-950 font-semibold' : 'text-zinc-300'
+              folder === item.key ? 'bg-brand-500 text-zinc-950 font-semibold' : 'text-zinc-300'
             }`}
           >
             {item.key === 'done' && <FolderCheck size={16} />}
@@ -186,7 +186,7 @@ export function OrdersBoardView({
                 }}
                 className={`flex items-center gap-2 px-3 py-2 rounded-lg text-xs whitespace-nowrap transition border ${
                   isActive
-                    ? 'bg-orange-500 text-zinc-950 border-orange-400 font-semibold'
+                    ? 'bg-brand-500 text-zinc-950 border-brand-400 font-semibold'
                     : 'bg-zinc-950/60 text-zinc-300 border-zinc-800 hover:border-zinc-700 hover:text-zinc-100'
                 }`}
               >
@@ -220,7 +220,7 @@ export function OrdersBoardView({
                 onClick={() => setWeldSubFilter(sub.key)}
                 className={`px-2.5 py-1 rounded-md text-xs border transition ${
                   weldSubFilter === sub.key
-                    ? 'bg-orange-500/20 text-orange-300 border-orange-500/50 font-medium'
+                    ? 'bg-brand-500/20 text-brand-300 border-brand-500/50 font-medium'
                     : 'bg-zinc-900 text-zinc-400 border-zinc-800 hover:text-zinc-200'
                 }`}
               >
@@ -239,13 +239,13 @@ export function OrdersBoardView({
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Szukaj po kliencie, projekcie, numerze, lokalizacji lub osobie..."
-          className="w-full sm:max-w-md rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-orange-500 focus:outline-none"
+          className="w-full sm:max-w-md rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-brand-500 focus:outline-none"
         />
         {canAdd && folder === 'active' && (
           <button
             type="button"
             onClick={() => setShowCreateForm((prev) => !prev)}
-            className="rounded-lg bg-orange-500 hover:bg-orange-600 text-zinc-950 font-semibold px-4 py-2 text-sm transition shrink-0"
+            className="rounded-lg bg-brand-500 hover:bg-brand-600 text-zinc-950 font-semibold px-4 py-2 text-sm transition shrink-0"
           >
             {showCreateForm ? 'Zamknij formularz' : '+ Nowe zamówienie (Wycena)'}
           </button>
@@ -256,10 +256,10 @@ export function OrdersBoardView({
       {showCreateForm && canAdd && (
         <form
           onSubmit={handleCreateSubmit}
-          className="rounded-xl border border-orange-500/40 bg-zinc-900 p-4 space-y-3"
+          className="rounded-xl border border-brand-500/40 bg-zinc-900 p-4 space-y-3"
         >
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-semibold text-orange-400">
+            <h3 className="text-sm font-semibold text-brand-400">
               Nowe zamówienie — Etap 1: Wycena
             </h3>
             <span className="text-[11px] text-zinc-400">Dostępne dla każdego użytkownika</span>
@@ -346,7 +346,7 @@ export function OrdersBoardView({
             </button>
             <button
               type="submit"
-              className="rounded-lg bg-orange-500 hover:bg-orange-600 text-zinc-950 font-semibold px-4 py-1.5 text-sm"
+              className="rounded-lg bg-brand-500 hover:bg-brand-600 text-zinc-950 font-semibold px-4 py-1.5 text-sm"
             >
               Zapisz zamówienie
             </button>
@@ -373,12 +373,12 @@ export function OrdersBoardView({
             <button
               type="button"
               onClick={() => onOpenOrder(order)}
-              className="flex-1 text-left rounded-xl border border-zinc-800 hover:border-orange-500/60 bg-zinc-900/80 p-4 space-y-3 transition flex flex-col justify-between"
+              className="flex-1 text-left rounded-xl border border-zinc-800 hover:border-brand-500/60 bg-zinc-900/80 p-4 space-y-3 transition flex flex-col justify-between"
             >
               <div className="space-y-2">
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <div className="text-xs font-mono text-orange-400">{order.order_number}</div>
+                    <div className="text-xs font-mono text-brand-400">{order.order_number}</div>
                     <div className="text-base font-semibold text-zinc-100">
                       {order.client_name || order.title}
                     </div>
@@ -430,7 +430,7 @@ export function OrdersBoardView({
                       ? 'bg-zinc-950/60 border-zinc-800 text-zinc-400'
                       : clock.isOverdue
                       ? 'bg-red-500/15 border-red-500/40 text-red-200 font-medium'
-                      : 'bg-orange-500/10 border-orange-500/30 text-orange-200 font-medium'
+                      : 'bg-brand-500/10 border-brand-500/30 text-brand-200 font-medium'
                   }`}
                 >
                   {clock.label}
@@ -448,20 +448,20 @@ export function OrdersBoardView({
                 </div>
                 <div className="flex items-center justify-between text-[11px]">
                   <span className="truncate">{order.structure_type}</span>
-                  <span className="text-orange-400 font-medium">Szczegóły →</span>
+                  <span className="text-brand-400 font-medium">Szczegóły →</span>
                 </div>
               </div>
             </button>
               {incomplete && (
-                <div className="rounded-xl border border-amber-500/50 bg-amber-500/10 p-3 space-y-2">
-                  <div className="text-xs font-semibold text-amber-200">
+                <div className="rounded-xl border border-yellow-500/50 bg-yellow-500/10 p-3 space-y-2">
+                  <div className="text-xs font-semibold text-yellow-200">
                     Do uzupełnienia · {Number(order.quote_amount_net || 0).toLocaleString('pl-PL')} zł netto
                   </div>
                   <div className="flex gap-2 text-xs">
                     <button
                       type="button"
                       onClick={() => onOpenOrder(order)}
-                      className="flex-1 rounded-lg bg-orange-500 text-zinc-950 font-semibold py-2"
+                      className="flex-1 rounded-lg bg-brand-500 text-zinc-950 font-semibold py-2"
                     >
                       Uzupełnij dane
                     </button>

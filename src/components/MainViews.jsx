@@ -72,11 +72,11 @@ export function PulpitView({ orders, pipelines, onOpenOrder }) {
         <div className="rounded-xl border border-zinc-800 bg-zinc-900/80 p-4 space-y-3">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-semibold text-zinc-100">Postęp prac — Stal</h3>
-            <span className="text-sm font-bold text-orange-400">{stats.avgSteel}%</span>
+            <span className="text-sm font-bold text-brand-400">{stats.avgSteel}%</span>
           </div>
           <div className="h-2.5 w-full rounded-full bg-zinc-800 overflow-hidden">
             <div
-              className="h-full bg-orange-500 transition-all"
+              className="h-full bg-brand-500 transition-all"
               style={{ width: `${stats.avgSteel}%` }}
             />
           </div>
@@ -88,11 +88,11 @@ export function PulpitView({ orders, pipelines, onOpenOrder }) {
         <div className="rounded-xl border border-zinc-800 bg-zinc-900/80 p-4 space-y-3">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-semibold text-zinc-100">Postęp prac — Drewno</h3>
-            <span className="text-sm font-bold text-orange-400">{stats.avgWood}%</span>
+            <span className="text-sm font-bold text-brand-400">{stats.avgWood}%</span>
           </div>
           <div className="h-2.5 w-full rounded-full bg-zinc-800 overflow-hidden">
             <div
-              className="h-full bg-amber-500 transition-all"
+              className="h-full bg-yellow-500 transition-all"
               style={{ width: `${stats.avgWood}%` }}
             />
           </div>
@@ -118,7 +118,7 @@ export function PulpitView({ orders, pipelines, onOpenOrder }) {
                   className="w-full py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-left hover:bg-zinc-800/40 px-2 rounded-lg transition"
                 >
                   <div>
-                    <span className="text-xs font-mono text-orange-400 mr-2">
+                    <span className="text-xs font-mono text-brand-400 mr-2">
                       {o.order_number}
                     </span>
                     <span className="text-sm font-medium text-zinc-100">
@@ -158,11 +158,11 @@ export function PulpitView({ orders, pipelines, onOpenOrder }) {
 function KpiCard({ label, value, accent }) {
   const borderClass =
     accent === 'orange'
-      ? 'border-orange-500/40'
+      ? 'border-brand-500/40'
       : accent === 'red'
       ? 'border-red-500/40'
       : accent === 'amber'
-      ? 'border-amber-500/40'
+      ? 'border-yellow-500/40'
       : 'border-zinc-800';
 
   return (
@@ -243,12 +243,12 @@ export function RealizacjeView({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Szukaj po kliencie, numerze, mieście, statusie..."
-            className="w-full sm:max-w-md rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-orange-500 focus:outline-none"
+            className="w-full sm:max-w-md rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-brand-500 focus:outline-none"
           />
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 focus:border-orange-500 focus:outline-none"
+            className="rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 focus:border-brand-500 focus:outline-none"
           >
             <option value="all">Wszystkie statusy</option>
             <option value="nowe">Nowe</option>
@@ -262,7 +262,7 @@ export function RealizacjeView({
           <button
             type="button"
             onClick={() => setShowCreate((v) => !v)}
-            className="rounded-lg bg-orange-500 hover:bg-orange-600 text-zinc-950 font-semibold px-4 py-2 text-sm transition shrink-0"
+            className="rounded-lg bg-brand-500 hover:bg-brand-600 text-zinc-950 font-semibold px-4 py-2 text-sm transition shrink-0"
           >
             {showCreate ? 'Zamknij formularz' : '+ Nowa realizacja'}
           </button>
@@ -272,9 +272,9 @@ export function RealizacjeView({
       {showCreate && canCreate && (
         <form
           onSubmit={handleCreateSubmit}
-          className="rounded-xl border border-orange-500/40 bg-zinc-900 p-4 space-y-3"
+          className="rounded-xl border border-brand-500/40 bg-zinc-900 p-4 space-y-3"
         >
-          <h3 className="text-sm font-semibold text-orange-400">Nowa realizacja</h3>
+          <h3 className="text-sm font-semibold text-brand-400">Nowa realizacja</h3>
           {formError && (
             <div className="rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-200">
               {formError}
@@ -334,7 +334,7 @@ export function RealizacjeView({
             </button>
             <button
               type="submit"
-              className="rounded-lg bg-orange-500 hover:bg-orange-600 text-zinc-950 font-semibold px-4 py-1.5 text-sm"
+              className="rounded-lg bg-brand-500 hover:bg-brand-600 text-zinc-950 font-semibold px-4 py-1.5 text-sm"
             >
               Utwórz realizację
             </button>
@@ -351,11 +351,11 @@ export function RealizacjeView({
               key={order.id}
               type="button"
               onClick={() => onOpenOrder(order)}
-              className="text-left rounded-xl border border-zinc-800 hover:border-orange-500/60 bg-zinc-900/80 p-4 space-y-3 transition"
+              className="text-left rounded-xl border border-zinc-800 hover:border-brand-500/60 bg-zinc-900/80 p-4 space-y-3 transition"
             >
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <div className="text-xs font-mono text-orange-400">{order.order_number}</div>
+                  <div className="text-xs font-mono text-brand-400">{order.order_number}</div>
                   <div className="text-base font-semibold text-zinc-100">
                     {order.client_name || order.title}
                   </div>
@@ -378,20 +378,20 @@ export function RealizacjeView({
                   <span>{steelPct}%</span>
                 </div>
                 <div className="h-1.5 rounded-full bg-zinc-800 overflow-hidden">
-                  <div className="h-full bg-orange-500" style={{ width: `${steelPct}%` }} />
+                  <div className="h-full bg-brand-500" style={{ width: `${steelPct}%` }} />
                 </div>
                 <div className="flex justify-between text-zinc-400">
                   <span>Drewno: {order.wood_status}</span>
                   <span>{woodPct}%</span>
                 </div>
                 <div className="h-1.5 rounded-full bg-zinc-800 overflow-hidden">
-                  <div className="h-full bg-amber-500" style={{ width: `${woodPct}%` }} />
+                  <div className="h-full bg-yellow-500" style={{ width: `${woodPct}%` }} />
                 </div>
               </div>
 
               <div className="flex items-center justify-between text-xs text-zinc-400 pt-1 border-t border-zinc-800/80">
                 <span>Termin: {order.deadline_date || 'nie ustalono'}</span>
-                <span className="text-orange-400 font-medium">Otwórz kartę →</span>
+                <span className="text-brand-400 font-medium">Otwórz kartę →</span>
               </div>
             </button>
           );
@@ -482,7 +482,7 @@ export function KlienciView({ role, clients, orders, onCreateClient, onOpenOrder
           </div>
           <button
             type="submit"
-            className="rounded-lg bg-orange-500 hover:bg-orange-600 text-zinc-950 font-semibold px-4 py-2 text-sm"
+            className="rounded-lg bg-brand-500 hover:bg-brand-600 text-zinc-950 font-semibold px-4 py-2 text-sm"
           >
             Zapisz klienta
           </button>
@@ -504,7 +504,7 @@ export function KlienciView({ role, clients, orders, onCreateClient, onOpenOrder
                     {client.city} {client.address ? `· ${client.address}` : ''}
                   </div>
                 </div>
-                <span className="text-xs px-2 py-0.5 rounded bg-zinc-800 text-orange-400 font-medium">
+                <span className="text-xs px-2 py-0.5 rounded bg-zinc-800 text-brand-400 font-medium">
                   Realizacje: {clientOrders.length}
                 </span>
               </div>
@@ -519,7 +519,7 @@ export function KlienciView({ role, clients, orders, onCreateClient, onOpenOrder
                       key={o.id}
                       type="button"
                       onClick={() => onOpenOrder(o)}
-                      className="text-xs px-2 py-1 rounded bg-zinc-800 hover:bg-orange-500/20 hover:text-orange-300 text-zinc-200 transition"
+                      className="text-xs px-2 py-1 rounded bg-zinc-800 hover:bg-brand-500/20 hover:text-brand-300 text-zinc-200 transition"
                     >
                       {o.order_number}
                     </button>
@@ -551,7 +551,7 @@ export function UzytkownicyUstawieniaView({
   if (!canAccessAdminSettings(role)) {
     return (
       <div className="rounded-xl border border-zinc-800 bg-zinc-900/80 p-6 text-sm text-zinc-300">
-        Ten panel jest dostępny wyłącznie dla roli <strong className="text-orange-400">Administrator</strong>.
+        Ten panel jest dostępny wyłącznie dla roli <strong className="text-brand-400">Administrator</strong>.
       </div>
     );
   }
@@ -617,7 +617,7 @@ export function UzytkownicyUstawieniaView({
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="space-y-1.5">
-            <label className="text-xs font-medium text-orange-400">Etapy — Stal</label>
+            <label className="text-xs font-medium text-brand-400">Etapy — Stal</label>
             <textarea
               rows={7}
               value={draftSteel}
@@ -626,7 +626,7 @@ export function UzytkownicyUstawieniaView({
             />
           </div>
           <div className="space-y-1.5">
-            <label className="text-xs font-medium text-amber-400">Etapy — Drewno</label>
+            <label className="text-xs font-medium text-yellow-400">Etapy — Drewno</label>
             <textarea
               rows={7}
               value={draftWood}
@@ -648,7 +648,7 @@ export function UzytkownicyUstawieniaView({
               .filter(Boolean);
             onSavePipelines({ stal, drewno });
           }}
-          className="rounded-lg bg-orange-500 hover:bg-orange-600 text-zinc-950 font-semibold px-4 py-2 text-sm"
+          className="rounded-lg bg-brand-500 hover:bg-brand-600 text-zinc-950 font-semibold px-4 py-2 text-sm"
         >
           Zapisz etapy statusów
         </button>

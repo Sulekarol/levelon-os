@@ -7,8 +7,8 @@ export const PERIODS = [
 
 // kolory sprawdzone pod kątem daltonizmu na ciemnym tle
 export const SERIES = {
-  revenue: { label: 'Przychód', color: '#338ced' },
-  costs: { label: 'Koszty', color: '#e76624' },
+  revenue: { label: 'Przychód', color: '#b58743' },
+  costs: { label: 'Koszty', color: '#338ced' },
 };
 
 // wartości muszą zgadzać się z ograniczeniem w tabeli `koszty`

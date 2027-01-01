@@ -1,1 +1,16 @@
 @import "tailwindcss";
+
+/* Kolory firmowe LEVELON z logo: brąz ze schodków (jasny #bba488, ciemny #383026).
+   Zmiana tutaj przestawia kolor akcentu w całej aplikacji (klasy *-brand-*). */
+@theme {
+  --color-brand-100: #f3ece0;
+  --color-brand-200: #e8dac4;
+  --color-brand-300: #dac6aa;
+  --color-brand-400: #ccb597;
+  --color-brand-500: #bba488;
+  --color-brand-600: #a38c71;
+  --color-brand-700: #86725b;
+  --color-brand-800: #6b5b48;
+  --color-brand-900: #52463a;
+  --color-brand-950: #383026;
+}

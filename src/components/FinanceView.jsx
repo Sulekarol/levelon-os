@@ -122,7 +122,7 @@ export function FinanceView({ orders, canEditQuote, onOpenOrder, onToast }) {
               aria-pressed={periodKey === p.key}
               onClick={() => setPeriodKey(p.key)}
               className={`rounded-lg py-2 font-medium ${
-                periodKey === p.key ? 'bg-orange-500 text-zinc-950 font-semibold' : 'text-zinc-300'
+                periodKey === p.key ? 'bg-brand-500 text-zinc-950 font-semibold' : 'text-zinc-300'
               }`}
             >
               {p.label}
@@ -174,7 +174,7 @@ export function FinanceView({ orders, canEditQuote, onOpenOrder, onToast }) {
         </div>
 
         {data.salesWithoutAmount > 0 && (
-          <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+          <div className="rounded-lg border border-yellow-500/40 bg-yellow-500/10 px-3 py-2 text-xs text-yellow-200">
             Zaakceptowane zamówienia bez kwoty: {data.salesWithoutAmount}. Nie liczą się do przychodu.{' '}
             {canEditQuote
               ? 'Otwórz je z listy „Przychody” i wpisz kwotę w kroku „1. Wycena”.'
@@ -217,7 +217,7 @@ export function FinanceView({ orders, canEditQuote, onOpenOrder, onToast }) {
               <button
                 type="button"
                 onClick={toggleForm}
-                className="rounded-lg bg-orange-500 px-3 py-2 text-xs font-semibold text-zinc-950"
+                className="rounded-lg bg-brand-500 px-3 py-2 text-xs font-semibold text-zinc-950"
               >
                 {form ? 'Anuluj' : '+ Dodaj koszt'}
               </button>
@@ -261,7 +261,7 @@ export function FinanceView({ orders, canEditQuote, onOpenOrder, onToast }) {
                 <button
                   type="submit"
                   disabled={saving}
-                  className="col-span-2 h-10 rounded-lg bg-orange-500 text-sm font-semibold text-zinc-950 disabled:opacity-50"
+                  className="col-span-2 h-10 rounded-lg bg-brand-500 text-sm font-semibold text-zinc-950 disabled:opacity-50"
                 >
                   {saving ? 'Zapisuję…' : 'Zapisz koszt'}
                 </button>
@@ -344,7 +344,7 @@ export function FinanceView({ orders, canEditQuote, onOpenOrder, onToast }) {
                           <span className="font-mono">{order.order_number}</span> · {date.toLocaleDateString('pl-PL')}
                         </span>
                       </span>
-                      <span className={`shrink-0 ${amount ? 'tabular-nums text-zinc-100' : 'text-amber-300'}`}>
+                      <span className={`shrink-0 ${amount ? 'tabular-nums text-zinc-100' : 'text-yellow-300'}`}>
                         {amount ? formatMoney(amount) : 'brak kwoty'}
                       </span>
                     </button>

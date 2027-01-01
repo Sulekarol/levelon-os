@@ -20,7 +20,7 @@ const TABS = [
 function LockBanner({ section, role }) {
   if (canEditSection(role, section)) return null;
   return (
-    <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+    <div className="rounded-lg border border-yellow-500/40 bg-yellow-500/10 px-3 py-2 text-xs text-yellow-200">
       {getLockReason(section)}
     </div>
   );
@@ -33,7 +33,7 @@ function SectionActions({ editing, dirty, onEdit, onCancel, onSave, disabled }) 
       <button
         type="button"
         onClick={onEdit}
-        className="rounded-lg border border-orange-500/50 bg-orange-500/10 hover:bg-orange-500/20 text-orange-300 px-3 py-1.5 text-xs font-semibold"
+        className="rounded-lg border border-brand-500/50 bg-brand-500/10 hover:bg-brand-500/20 text-brand-300 px-3 py-1.5 text-xs font-semibold"
       >
         Edytuj sekcję
       </button>
@@ -52,7 +52,7 @@ function SectionActions({ editing, dirty, onEdit, onCancel, onSave, disabled }) 
         type="button"
         onClick={onSave}
         disabled={!dirty}
-        className="rounded-lg bg-orange-500 hover:bg-orange-600 disabled:opacity-40 text-zinc-950 font-semibold px-3 py-1.5 text-xs"
+        className="rounded-lg bg-brand-500 hover:bg-brand-600 disabled:opacity-40 text-zinc-950 font-semibold px-3 py-1.5 text-xs"
       >
         Zapisz
       </button>
@@ -193,7 +193,7 @@ export function RealizacjaDrawer({
       <div className="w-full lg:max-w-3xl h-full bg-zinc-950 border-l border-zinc-800 flex flex-col">
         <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-zinc-800 bg-zinc-900">
           <div>
-            <div className="text-xs font-mono text-orange-400">{order.order_number}</div>
+            <div className="text-xs font-mono text-brand-400">{order.order_number}</div>
             <h2 className="text-base font-bold text-zinc-100">
               {order.client_name || order.title}
             </h2>
@@ -215,7 +215,7 @@ export function RealizacjaDrawer({
               onClick={() => confirmDiscardIfDirty(() => setActiveTab(t.id))}
               className={`px-3 py-2.5 text-xs whitespace-nowrap border-b-2 transition ${
                 activeTab === t.id
-                  ? 'border-orange-500 text-orange-400 font-semibold'
+                  ? 'border-brand-500 text-brand-400 font-semibold'
                   : 'border-transparent text-zinc-400 hover:text-zinc-200'
               }`}
             >
@@ -346,7 +346,7 @@ export function RealizacjaDrawer({
           {activeTab === 'steel' && (
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <h3 className="text-sm font-semibold text-orange-400">Sekcja stalowa</h3>
+                <h3 className="text-sm font-semibold text-brand-400">Sekcja stalowa</h3>
                 <SectionActions
                   editing={editingSection === 'steel'}
                   dirty={isDirty}
@@ -409,7 +409,7 @@ export function RealizacjaDrawer({
           {activeTab === 'wood' && (
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <h3 className="text-sm font-semibold text-amber-400">Sekcja drewniana</h3>
+                <h3 className="text-sm font-semibold text-yellow-400">Sekcja drewniana</h3>
                 <SectionActions
                   editing={editingSection === 'wood'}
                   dirty={isDirty}
@@ -543,7 +543,7 @@ export function RealizacjaDrawer({
                     onClick={() =>
                       setPricingDraft([...pricingDraft, { name: '', qty: 1, unit_price: 0 }])
                     }
-                    className="text-xs text-orange-400 hover:underline"
+                    className="text-xs text-brand-400 hover:underline"
                   >
                     + Dodaj pozycję wyceny
                   </button>
@@ -563,7 +563,7 @@ export function RealizacjaDrawer({
                 </div>
                 <div>
                   <div className="text-zinc-400">Brutto</div>
-                  <div className="text-sm font-bold text-orange-400">{grossSum.toFixed(2)} zł</div>
+                  <div className="text-sm font-bold text-brand-400">{grossSum.toFixed(2)} zł</div>
                 </div>
                 <div>
                   <div className="text-zinc-400">Do dopłaty</div>
@@ -634,7 +634,7 @@ export function RealizacjaDrawer({
                 {uploadProgress > 0 && (
                   <div className="h-2 w-full rounded-full bg-zinc-800 overflow-hidden">
                     <div
-                      className="h-full bg-orange-500 transition-all"
+                      className="h-full bg-brand-500 transition-all"
                       style={{ width: `${uploadProgress}%` }}
                     />
                   </div>
@@ -659,7 +659,7 @@ export function RealizacjaDrawer({
                       />
                     </button>
                     <div className="p-2 text-xs space-y-1">
-                      <div className="font-medium text-orange-400">{p.category}</div>
+                      <div className="font-medium text-brand-400">{p.category}</div>
                       <div className="text-zinc-300 line-clamp-2">{p.description || '—'}</div>
                       <div className="flex items-center justify-between text-[11px] text-zinc-500">
                         <span>{String(p.created_at || '').slice(0, 10)}</span>
@@ -722,7 +722,7 @@ export function RealizacjaDrawer({
                       await onAddNote(order.id, noteText.trim());
                       setNoteText('');
                     }}
-                    className="rounded-lg bg-orange-500 text-zinc-950 font-semibold px-3 py-2 text-xs"
+                    className="rounded-lg bg-brand-500 text-zinc-950 font-semibold px-3 py-2 text-xs"
                   >
                     Dodaj
                   </button>
@@ -752,7 +752,7 @@ export function RealizacjaDrawer({
                         <span className="text-zinc-200">{h.changed_by_email}</span> · {h.section}
                       </div>
                       <div className="text-zinc-300">
-                        <span className="font-mono text-orange-400">{h.field_name}</span>:{' '}
+                        <span className="font-mono text-brand-400">{h.field_name}</span>:{' '}
                         <span className="line-through text-zinc-500">{h.old_value || '—'}</span> →{' '}
                         <span className="text-emerald-300">{h.new_value || '—'}</span>
                       </div>
@@ -791,7 +791,7 @@ function Field({ label, value, onChange, disabled, type = 'text', multiline = fa
           value={value ?? ''}
           disabled={disabled}
           onChange={(e) => onChange?.(e.target.value)}
-          className="w-full rounded-lg border border-zinc-800 bg-zinc-900 disabled:bg-zinc-950 disabled:text-zinc-400 px-3 py-2 text-sm text-zinc-100 focus:border-orange-500 focus:outline-none"
+          className="w-full rounded-lg border border-zinc-800 bg-zinc-900 disabled:bg-zinc-950 disabled:text-zinc-400 px-3 py-2 text-sm text-zinc-100 focus:border-brand-500 focus:outline-none"
         />
       ) : (
         <input
@@ -799,7 +799,7 @@ function Field({ label, value, onChange, disabled, type = 'text', multiline = fa
           value={value ?? ''}
           disabled={disabled}
           onChange={(e) => onChange?.(e.target.value)}
-          className="w-full rounded-lg border border-zinc-800 bg-zinc-900 disabled:bg-zinc-950 disabled:text-zinc-400 px-3 py-2 text-sm text-zinc-100 focus:border-orange-500 focus:outline-none"
+          className="w-full rounded-lg border border-zinc-800 bg-zinc-900 disabled:bg-zinc-950 disabled:text-zinc-400 px-3 py-2 text-sm text-zinc-100 focus:border-brand-500 focus:outline-none"
         />
       )}
     </label>
@@ -814,7 +814,7 @@ function SelectField({ label, value, options, onChange, disabled }) {
         value={value || ''}
         disabled={disabled}
         onChange={(e) => onChange?.(e.target.value)}
-        className="w-full rounded-lg border border-zinc-800 bg-zinc-900 disabled:bg-zinc-950 disabled:text-zinc-400 px-3 py-2 text-sm text-zinc-100 focus:border-orange-500 focus:outline-none"
+        className="w-full rounded-lg border border-zinc-800 bg-zinc-900 disabled:bg-zinc-950 disabled:text-zinc-400 px-3 py-2 text-sm text-zinc-100 focus:border-brand-500 focus:outline-none"
       >
         {options.map((opt) => (
           <option key={opt} value={opt}>
