@@ -13,6 +13,7 @@ const TABLES = [
   ['klienci', 'Klienci'],
   ['koszty', 'Koszty'],
   ['cennik', 'Cennik'],
+  ['rodzaje', 'Rodzaje'],
   ['materialy_zamowienia', 'Materiały'],
   ['produkcja_etapy', 'Produkcja'],
   ['komentarze_etapu', 'Komentarze'],
@@ -32,7 +33,7 @@ const NAMES = {
   changed_by_email: 'Zmienił (e-mail)', updated_by: 'Ostatnio zmienił', responsible_user_id: 'Odpowiedzialny',
   amount_net: 'Kwota netto', cost_date: 'Data kosztu', category: 'Kategoria', description: 'Opis', notes: 'Uwagi',
   email: 'E-mail', phone: 'Telefon', name: 'Nazwa', role: 'Rola', is_active: 'Aktywny', full_name: 'Imię i nazwisko',
-  display_name: 'Nazwa', klucz: 'Pozycja', wartosc: 'Stawka', material_type: 'Materiał', quantity: 'Ilość', unit: 'Jednostka', supplier: 'Dostawca',
+  display_name: 'Nazwa', klucz: 'Pozycja', wartosc: 'Stawka', grupa: 'Grupa', nazwa: 'Nazwa', stawka: 'Stawka', opis: 'Opis', kolejnosc: 'Kolejność', material_type: 'Materiał', quantity: 'Ilość', unit: 'Jednostka', supplier: 'Dostawca',
   status: 'Status', track: 'Tor', stage_key: 'Etap', field_name: 'Pole', old_value: 'Było', new_value: 'Jest',
   planned_delivery_date: 'Planowana dostawa', started_at: 'Rozpoczęto', finished_at: 'Skończono',
   target_date: 'Termin', coating_color: 'Kolor powłoki', coating_type: 'Rodzaj powłoki',
@@ -47,7 +48,7 @@ const NAMES = {
   client_approved_at: 'Przyjęte przez klienta',
 };
 const FIRST = ['order_number', 'zamowienie_id', 'client_name', 'client_phone', 'city', 'address', 'current_stage', 'quote_amount_net'];
-const HIDDEN = ['id', 'client_id', 'user_id'];
+const HIDDEN = ['id', 'client_id', 'user_id', 'kod'];
 const PEOPLE = ['created_by', 'changed_by', 'updated_by', 'responsible_user_id', 'author_id', 'quote_accepted_by', 'project_approved_internally_by', 'approved_by'];
 // w Excelu polskie nazwy zamiast kluczy z bazy; dane.json zostaje bez zmian
 const STATUSES = Object.fromEntries([...MATERIAL_STATUSES, ...PRODUCTION_STATUSES].map((s) => [s.value, s.label]));

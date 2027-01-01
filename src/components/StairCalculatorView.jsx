@@ -1,47 +1,60 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { supabase } from '../supabaseClient';
 import {
-  BALUSTRADE_TYPES,
   COATING_TYPES,
   DEFAULT_PRICES,
-  STRUCTURE_TYPES,
-  WOOD_TYPES,
   calculateQuote,
+  groupTypes,
   mergePrices,
 } from '../lib/pricing';
+import { buildQuoteMessage } from '../lib/quoteMessage';
 import { PriceListView } from './PriceListView';
+import { QuoteMessage } from './QuoteMessage';
 
 const DEFAULT_MARGIN_PCT = 0; // marżę dolicza się świadomie, ręcznie
 
-// stawki ustawione przez wspólników, pobierane przy każdym wejściu w Kalkulator
+// cennik ustawiony przez wspólników, pobierany przy każdym wejściu w Kalkulator
 function usePriceList() {
   const [version, setVersion] = useState(0);
-  const [loaded, setLoaded] = useState({ version: -1, prices: DEFAULT_PRICES, error: '' });
+  const [loaded, setLoaded] = useState({ version: -1, prices: DEFAULT_PRICES, types: groupTypes([]), error: '' });
   useEffect(() => {
     let active = true;
-    supabase
-      .from('cennik')
-      .select('klucz, wartosc')
-      .then(({ data, error }) => {
-        if (active) setLoaded({ version, prices: mergePrices(data || []), error: error?.message || '' });
+    Promise.all([
+      supabase.from('cennik').select('klucz, wartosc'),
+      supabase.from('rodzaje').select('id, grupa, kod, nazwa, stawka, opis, kolejnosc'),
+    ]).then(([prices, types]) => {
+      if (!active) return;
+      setLoaded({
+        version,
+        prices: mergePrices(prices.data || []),
+        types: groupTypes(types.data || []),
+        error: prices.error?.message || types.error?.message || '',
       });
+    });
     return () => {
       active = false;
     };
   }, [version]);
   const status = loaded.version !== version ? 'loading' : loaded.error ? 'error' : 'ready';
-  return { prices: loaded.prices, status, reload: () => setVersion((v) => v + 1) };
+  return { prices: loaded.prices, types: loaded.types, status, reload: () => setVersion((v) => v + 1) };
 }
 
+// wybrany rodzaj, a dopóki nic nie wybrano: domyślny albo pierwszy z listy
+const chosen = (list, id, kod) =>
+  id === 'brak' ? null : list.find((t) => t.id === id) || list.find((t) => t.kod === kod) || list[0] || null;
+
 export function StairCalculatorView({ onSendToOrders, canSetPrice, onToast }) {
-  const priceList = usePriceList();
+  const { prices, types, status, reload } = usePriceList();
   const [editingPrices, setEditingPrices] = useState(false);
   const [sending, setSending] = useState(false);
   const [stepsCount, setStepsCount] = useState(16);
-  const [structureKey, setStructureKey] = useState('belka_centralna');
-  const [woodKey, setWoodKey] = useState('dab_rustykalny');
-  const [balustradeKey, setBalustradeKey] = useState('pionowe');
+  const [structureId, setStructureId] = useState('');
+  const [woodId, setWoodId] = useState('');
+  const [balustradeId, setBalustradeId] = useState('');
   const [balustradeMeters, setBalustradeMeters] = useState(5);
+  const [upperFrom, setUpperFrom] = useState('');
+  const [upperTo, setUpperTo] = useState('');
+  const [led, setLed] = useState(false);
   const [coatingKey, setCoatingKey] = useState('proszkowe_standard');
   const [windersCount, setWindersCount] = useState(0); // stopnie zabiegowe
   const [includeAssembly, setIncludeAssembly] = useState(true);
@@ -52,59 +65,57 @@ export function StairCalculatorView({ onSendToOrders, canSetPrice, onToast }) {
   const [vatRate, setVatRate] = useState(8); // 8% budownictwo mieszkaniowe / 23% standard
   const [notes, setNotes] = useState('');
 
-  const { prices, status, reload } = priceList;
   const ready = status === 'ready';
-  const rate = (key, unit) => (ready ? ` (${prices[key].toLocaleString('pl-PL')} ${unit})` : '');
+  const structure = chosen(types.konstrukcja, structureId, 'belka_centralna');
+  const wood = chosen(types.stopnie, woodId, 'dab_rustykalny');
+  const balustrade = chosen(types.balustrada, balustradeId, 'pionowe');
+  const ledAvailable = prices['led.stala'] > 0 || prices['led.stopien'] > 0;
+  const label = (type, unit) => `${type.nazwa} (${type.stawka.toLocaleString('pl-PL')} ${unit})`;
 
-  const calc = useMemo(
-    () =>
-      calculateQuote(
-        {
-          stepsCount,
-          structureKey,
-          woodKey,
-          balustradeKey,
-          balustradeMeters,
-          coatingKey,
-          windersCount,
-          includeAssembly,
-          distanceKm,
-          marginPct,
-          vatRate,
-        },
-        prices
-      ),
-    [
+  const calc = calculateQuote(
+    {
       stepsCount,
-      structureKey,
-      woodKey,
-      balustradeKey,
-      balustradeMeters,
-      coatingKey,
       windersCount,
+      structure,
+      wood,
+      balustrade,
+      balustradeMeters,
+      upperFrom,
+      upperTo,
+      led: led && ledAvailable,
+      coatingKey,
       includeAssembly,
       distanceKm,
       marginPct,
       vatRate,
-      prices,
-    ]
+    },
+    prices
   );
+  const money = (from, to) =>
+    to > from
+      ? `${from.toLocaleString('pl-PL')}–${to.toLocaleString('pl-PL')} zł`
+      : `${from.toLocaleString('pl-PL')} zł`;
 
   async function handleTransfer() {
+    const woodName = wood ? wood.nazwa : 'bez stopni';
+    const upper = calc.upperTo > calc.upperFrom ? `${calc.upperFrom}–${calc.upperTo}` : calc.upperFrom;
     const scopeParts = [
       `${stepsCount} stopni${windersCount > 0 ? ` (w tym ${windersCount} zabieg.)` : ''}`,
-      `Konstrukcja: ${calc.structureLabel}`,
-      `Stopnie: ${calc.woodLabel}`,
-      balustradeKey !== 'brak' ? `Balustrada: ${calc.balustradeLabel} (${balustradeMeters} mb)` : null,
-      `Powłoka: ${calc.coatingLabel}`,
+      `Konstrukcja: ${structure.nazwa}`,
+      `Stopnie: ${woodName}`,
+      calc.meters > 0 ? `Balustrada: ${balustrade.nazwa} (${calc.meters} mb)` : null,
+      calc.upperFrom > 0 ? `Balustrada na piętrze: ${balustrade.nazwa} (${upper} mb)` : null,
+      `Powłoka: ${calc.coating.label}`,
+      calc.led ? 'Oświetlenie LED' : null,
       includeAssembly ? `Montaż + dojazd (${distanceKm} km)` : 'Bez montażu',
-      `VAT ${vatRate}% (brutto: ${calc.grossTotal.toLocaleString('pl-PL')} zł)`,
+      `VAT ${vatRate}% (brutto: ${money(calc.grossTotal, calc.grossTotalTo)})`,
+      calc.netTotalTo > calc.netTotal ? `Widełki netto: ${money(calc.netTotal, calc.netTotalTo)}` : null,
       notes.trim() ? `Uwagi: ${notes.trim()}` : null,
     ].filter(Boolean);
 
     setSending(true);
     await onSendToOrders({
-      structure_type: `${calc.structureLabel} — ${calc.woodLabel}`,
+      structure_type: `${structure.nazwa} — ${woodName}`,
       quote_amount_net: calc.netTotal,
       scope_summary: scopeParts.join(' | '),
     });
@@ -115,6 +126,7 @@ export function StairCalculatorView({ onSendToOrders, canSetPrice, onToast }) {
     return (
       <PriceListView
         prices={prices}
+        types={types}
         onClose={() => setEditingPrices(false)}
         onSaved={() => {
           setEditingPrices(false);
@@ -126,6 +138,7 @@ export function StairCalculatorView({ onSendToOrders, canSetPrice, onToast }) {
   }
 
   return (
+    <div className="space-y-5">
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
       {/* Lewa kolumna: parametry */}
       <div className="lg:col-span-2 rounded-xl border border-zinc-800 bg-zinc-900/70 p-5 space-y-5">
@@ -157,13 +170,13 @@ export function StairCalculatorView({ onSendToOrders, canSetPrice, onToast }) {
           <label className="space-y-1">
             <span className="text-zinc-400">Rodzaj konstrukcji</span>
             <select
-              value={structureKey}
-              onChange={(e) => setStructureKey(e.target.value)}
+              value={structure?.id ?? ''}
+              onChange={(e) => setStructureId(e.target.value)}
               className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-zinc-100"
             >
-              {STRUCTURE_TYPES.map((s) => (
-                <option key={s.key} value={s.key}>
-                  {s.label + rate(`konstrukcja.${s.key}`, 'zł/st.')}
+              {types.konstrukcja.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {label(t, 'zł/st.')}
                 </option>
               ))}
             </select>
@@ -172,13 +185,14 @@ export function StairCalculatorView({ onSendToOrders, canSetPrice, onToast }) {
           <label className="space-y-1">
             <span className="text-zinc-400">Stopnie drewniane</span>
             <select
-              value={woodKey}
-              onChange={(e) => setWoodKey(e.target.value)}
+              value={wood?.id ?? 'brak'}
+              onChange={(e) => setWoodId(e.target.value)}
               className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-zinc-100"
             >
-              {WOOD_TYPES.map((w) => (
-                <option key={w.key} value={w.key}>
-                  {w.label + ('price' in w ? rate(`stopnie.${w.key}`, 'zł/st.') : '')}
+              <option value="brak">Bez stopni (sama konstrukcja)</option>
+              {types.stopnie.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {label(t, 'zł/st.')}
                 </option>
               ))}
             </select>
@@ -211,30 +225,54 @@ export function StairCalculatorView({ onSendToOrders, canSetPrice, onToast }) {
           <label className="space-y-1">
             <span className="text-zinc-400">Balustrada</span>
             <select
-              value={balustradeKey}
-              onChange={(e) => setBalustradeKey(e.target.value)}
+              value={balustrade?.id ?? 'brak'}
+              onChange={(e) => setBalustradeId(e.target.value)}
               className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-zinc-100"
             >
-              {BALUSTRADE_TYPES.map((b) => (
-                <option key={b.key} value={b.key}>
-                  {b.label + ('price' in b ? rate(`balustrada.${b.key}`, 'zł/mb') : '')}
+              <option value="brak">Brak balustrady</option>
+              {types.balustrada.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {label(t, 'zł/mb')}
                 </option>
               ))}
             </select>
           </label>
 
           <label className="space-y-1">
-            <span className="text-zinc-400">Długość balustrady (mb)</span>
+            <span className="text-zinc-400">Balustrada na schodach (mb)</span>
             <input
               type="number"
               min="0"
               step="0.5"
-              disabled={balustradeKey === 'brak'}
+              disabled={!balustrade}
               value={balustradeMeters}
               onChange={(e) => setBalustradeMeters(e.target.value)}
               className="w-full rounded-lg border border-zinc-700 bg-zinc-950 disabled:opacity-40 px-3 py-2 text-zinc-100"
             />
           </label>
+
+          <div className="space-y-1">
+            <span className="block text-zinc-400">Balustrada na piętrze, „ogródek” (mb)</span>
+            <div className="flex items-center gap-2">
+              {[
+                ['od', upperFrom, setUpperFrom],
+                ['do', upperTo, setUpperTo],
+              ].map(([name, value, set]) => (
+                <input
+                  key={name}
+                  type="number"
+                  min="0"
+                  step="0.5"
+                  aria-label={`Balustrada na piętrze ${name} (mb)`}
+                  placeholder={name === 'od' ? 'od' : 'do (opcja)'}
+                  disabled={!balustrade}
+                  value={value}
+                  onChange={(e) => set(e.target.value)}
+                  className="w-full min-w-0 rounded-lg border border-zinc-700 bg-zinc-950 disabled:opacity-40 px-3 py-2 text-zinc-100"
+                />
+              ))}
+            </div>
+          </div>
 
           <label className="space-y-1">
             <span className="text-zinc-400">Wykończenie / malarnia</span>
@@ -274,6 +312,20 @@ export function StairCalculatorView({ onSendToOrders, canSetPrice, onToast }) {
               className="rounded border-zinc-700"
             />
             <span>Montaż u klienta</span>
+          </label>
+
+          <label className="flex items-center gap-2 min-h-9 text-zinc-200 cursor-pointer sm:col-span-2">
+            <input
+              type="checkbox"
+              checked={led && ledAvailable}
+              disabled={!ledAvailable}
+              onChange={(e) => setLed(e.target.checked)}
+              className="rounded border-zinc-700"
+            />
+            <span>
+              Oświetlenie LED
+              {ready && !ledAvailable && <span className="block text-zinc-500">Najpierw trzeba ustawić cenę w Cenniku.</span>}
+            </span>
           </label>
 
           <label className="space-y-1">
@@ -337,7 +389,9 @@ export function StairCalculatorView({ onSendToOrders, canSetPrice, onToast }) {
           <div className={`divide-y divide-zinc-800 text-xs ${ready ? '' : 'hidden'}`}>
             <Row label="Konstrukcja stalowa" value={calc.rawStructureCost} />
             <Row label="Stopnie drewniane" value={calc.woodCost} />
-            <Row label="Balustrada" value={calc.balustradeCost} />
+            <Row label="Balustrada na schodach" value={calc.balustradeCost} />
+            {calc.upperFrom > 0 && <Row label="Balustrada na piętrze" value={calc.upperCost} />}
+            {calc.led && <Row label="Oświetlenie LED" value={calc.ledCost} />}
             <Row label="Montaż" value={calc.assemblyCost} />
             <Row label="Dojazd (tam i z powrotem)" value={calc.transportCost} />
             <Row label="Razem z cennika (netto)" value={calc.baseCost} strong />
@@ -348,27 +402,30 @@ export function StairCalculatorView({ onSendToOrders, canSetPrice, onToast }) {
         <div className={`space-y-3 pt-3 border-t border-zinc-800 ${ready ? '' : 'hidden'}`}>
           <div className="flex items-baseline justify-between">
             <span className="text-xs text-zinc-400">Cena netto</span>
-            <span className="text-2xl font-black text-zinc-100 font-mono">
-              {calc.netTotal.toLocaleString('pl-PL')} zł
+            <span className={`${calc.netTotalTo > calc.netTotal ? 'text-lg' : 'text-2xl'} font-black text-zinc-100 font-mono`}>
+              {money(calc.netTotal, calc.netTotalTo)}
             </span>
           </div>
           <div className="flex items-baseline justify-between text-xs">
             <span className="text-zinc-400">Cena brutto (VAT {vatRate}%)</span>
             <span className="font-mono text-zinc-300 font-semibold">
-              {calc.grossTotal.toLocaleString('pl-PL')} zł
+              {money(calc.grossTotal, calc.grossTotalTo)}
             </span>
           </div>
 
           <button
             type="button"
             onClick={handleTransfer}
-            disabled={sending}
+            disabled={sending || !structure}
             className="w-full rounded-lg bg-brand-500 hover:bg-brand-600 text-zinc-950 font-semibold py-2.5 text-xs transition"
           >
             {sending ? 'Dodaję…' : 'Dodaj do zamówień'}
           </button>
         </div>
       </div>
+    </div>
+
+    {ready && structure && <QuoteMessage text={buildQuoteMessage(calc)} onToast={onToast} />}
     </div>
   );
 }

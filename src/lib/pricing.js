@@ -1,58 +1,37 @@
 // Cennik kalkulatora i samo liczenie wyceny.
-// Stawki ustawiają wspólnicy na ekranie „Cennik” (tabela `cennik`); tu są tylko wartości startowe.
+// Wspólnicy ustawiają na ekranie „Cennik” rodzaje (tabela `rodzaje`) i pozostałe stawki
+// (tabela `cennik`). Tu są tylko wartości startowe tych stawek i reguły liczenia.
 
-export const STRUCTURE_TYPES = [
-  { key: 'belka_centralna', label: 'Belka centralna', price: 420 },
-  { key: 'blacha_policzkowa', label: 'Blacha policzkowa (policzki)', price: 520 },
-  { key: 'zygzak', label: 'Konstrukcja zygzak', price: 610 },
+export const GROUPS = [
+  { key: 'konstrukcja', title: 'Rodzaje konstrukcji', unit: 'zł/stopień', add: 'Dodaj rodzaj konstrukcji', example: 'np. Konstrukcja wspornikowa' },
+  { key: 'stopnie', title: 'Stopnie drewniane', unit: 'zł/stopień', add: 'Dodaj rodzaj stopni', example: 'np. Buk' },
+  { key: 'balustrada', title: 'Balustrady', unit: 'zł/mb', add: 'Dodaj rodzaj balustrady', example: 'np. Balustrada z płaskownika' },
 ];
 
-export const WOOD_TYPES = [
-  { key: 'brak', label: 'Bez stopni (sama konstrukcja)' },
-  { key: 'jesion', label: 'Jesion', price: 360 },
-  { key: 'dab_rustykalny', label: 'Dąb rustykalny', price: 420 },
-  { key: 'dab_aa', label: 'Dąb klasa AA', price: 510 },
-];
-
-export const BALUSTRADE_TYPES = [
-  { key: 'brak', label: 'Brak balustrady' },
-  { key: 'pionowe', label: 'Balustrada pionowa (pręty/profile)', price: 650 },
-  { key: 'poziome', label: 'Balustrada pozioma (linki/profile)', price: 580 },
-  { key: 'szklo', label: 'Balustrada całoszklana', price: 1150 },
-];
-
-// tu `price` to procent ceny konstrukcji (bez niego 100%)
+// price = procent ceny konstrukcji (bez niego 100%), text = punkt w wiadomości dla klienta
 export const COATING_TYPES = [
-  { key: 'proszkowe_standard', label: 'Malowanie proszkowe (RAL standard)' },
-  { key: 'proszkowe_struktura', label: 'Malowanie proszkowe (struktura/mat)', price: 108 },
-  { key: 'surowa', label: 'Stal surowa (bez malowania)', price: 90 },
+  { key: 'proszkowe_standard', label: 'Malowanie proszkowe (RAL standard)', text: 'Malowanie proszkowe w kolorze z palety RAL.' },
+  { key: 'proszkowe_struktura', label: 'Malowanie proszkowe (struktura/mat)', price: 108, text: 'Malowanie proszkowe ze strukturą, matowe.' },
+  { key: 'surowa', label: 'Stal surowa (bez malowania)', price: 90, text: 'Stal surowa, bez malowania.' },
 ];
-
-const priced = (group, options, unit) =>
-  options
-    .filter((o) => 'price' in o)
-    .map((o) => ({ key: `${group}.${o.key}`, label: o.label, unit, value: o.price }));
 
 export const PRICE_GROUPS = [
   {
-    title: 'Konstrukcja stalowa',
+    title: 'Stopnie zabiegowe',
     items: [
-      ...priced('konstrukcja', STRUCTURE_TYPES, 'zł/stopień'),
-      { key: 'zabieg.konstrukcja', label: 'Dopłata za stopień zabiegowy', unit: 'zł/stopień', value: 120 },
+      { key: 'zabieg.konstrukcja', label: 'Dopłata do konstrukcji', unit: 'zł/stopień', value: 120 },
+      { key: 'zabieg.stopnie', label: 'Dopłata do stopnia drewnianego', unit: 'zł/stopień', value: 150 },
     ],
   },
-  {
-    title: 'Stopnie drewniane',
-    items: [
-      ...priced('stopnie', WOOD_TYPES, 'zł/stopień'),
-      { key: 'zabieg.stopnie', label: 'Dopłata za stopień zabiegowy', unit: 'zł/stopień', value: 150 },
-    ],
-  },
-  { title: 'Balustrada', items: priced('balustrada', BALUSTRADE_TYPES, 'zł/mb') },
   {
     title: 'Malowanie',
     note: 'Procent ceny konstrukcji. Standardowe malowanie to 100%.',
-    items: priced('malowanie', COATING_TYPES, '%'),
+    items: COATING_TYPES.filter((c) => 'price' in c).map((c) => ({
+      key: `malowanie.${c.key}`,
+      label: c.label,
+      unit: '%',
+      value: c.price,
+    })),
   },
   {
     title: 'Montaż i dojazd',
@@ -60,6 +39,14 @@ export const PRICE_GROUPS = [
       { key: 'montaz.stala', label: 'Montaż, kwota stała', unit: 'zł', value: 2200 },
       { key: 'montaz.stopien', label: 'Montaż, za każdy stopień', unit: 'zł/stopień', value: 90 },
       { key: 'dojazd.km', label: 'Dojazd, liczony w obie strony', unit: 'zł/km', value: 4 },
+    ],
+  },
+  {
+    title: 'Oświetlenie LED',
+    note: 'Dopóki obie stawki to 0, LED nie da się zaznaczyć w Kalkulatorze.',
+    items: [
+      { key: 'led.stala', label: 'LED, kwota stała', unit: 'zł', value: 0 },
+      { key: 'led.stopien', label: 'LED, za każdy stopień', unit: 'zł/stopień', value: 0 },
     ],
   },
 ];
@@ -84,52 +71,93 @@ export function mergePrices(rows) {
   return prices;
 }
 
-const pick = (options, key) => options.find((o) => o.key === key) || options[0];
+// wiersze tabeli `rodzaje` pogrupowane i w kolejności wyświetlania
+export function groupTypes(rows) {
+  const types = Object.fromEntries(GROUPS.map((group) => [group.key, []]));
+  const sorted = [...rows].sort((a, b) => a.kolejnosc - b.kolejnosc || a.nazwa.localeCompare(b.nazwa, 'pl'));
+  for (const row of sorted) types[row.grupa]?.push({ ...row, stawka: Number(row.stawka) });
+  return types;
+}
 
+const amount = (value) => Math.max(0, Number(value) || 0);
+
+// structure, wood i balustrade to pozycje z `rodzaje` (null = bez stopni / bez balustrady)
 export function calculateQuote(params, prices) {
+  const { structure, wood, balustrade, includeAssembly, vatRate } = params;
   const steps = Math.max(1, Number(params.stepsCount) || 0);
-  const winders = Math.max(0, Math.min(steps, Number(params.windersCount) || 0));
-  const meters = Math.max(0, Number(params.balustradeMeters) || 0);
-  const km = Math.max(0, Number(params.distanceKm) || 0);
-  const margin = Math.max(0, Number(params.marginPct) || 0);
+  const winders = Math.min(steps, amount(params.windersCount));
+  const km = amount(params.distanceKm);
+  const margin = amount(params.marginPct);
+  const coating = COATING_TYPES.find((c) => c.key === params.coatingKey) || COATING_TYPES[0];
+  const coatingPct = 'price' in coating ? prices[`malowanie.${coating.key}`] : 100;
 
-  const structure = pick(STRUCTURE_TYPES, params.structureKey);
-  const wood = pick(WOOD_TYPES, params.woodKey);
-  const balustrade = pick(BALUSTRADE_TYPES, params.balustradeKey);
-  const coating = pick(COATING_TYPES, params.coatingKey);
-  const rate = (group, option, none) => ('price' in option ? prices[`${group}.${option.key}`] : none);
+  const meters = balustrade ? amount(params.balustradeMeters) : 0;
+  // balustrada na piętrze: „od” i opcjonalnie „do”, gdy długość wyjdzie dopiero na pomiarach
+  const upperA = balustrade ? amount(params.upperFrom) : 0;
+  const upperB = balustrade ? amount(params.upperTo) : 0;
+  const upperFrom = upperA || upperB;
+  const upperTo = Math.max(upperFrom, upperB);
+  const led = Boolean(params.led);
 
   const rawStructureCost =
-    ((steps * rate('konstrukcja', structure, 0) + winders * prices['zabieg.konstrukcja']) *
-      rate('malowanie', coating, 100)) /
-    100;
-  const woodCost =
-    steps * rate('stopnie', wood, 0) + winders * ('price' in wood ? prices['zabieg.stopnie'] : 0);
-  const balustradeCost = meters * rate('balustrada', balustrade, 0);
+    ((steps * (structure?.stawka ?? 0) + winders * prices['zabieg.konstrukcja']) * coatingPct) / 100;
+  const woodCost = wood ? steps * wood.stawka + winders * prices['zabieg.stopnie'] : 0;
+  const balustradeCost = meters * (balustrade?.stawka ?? 0);
+  const upperCost = upperFrom * (balustrade?.stawka ?? 0);
+  const ledCost = led ? prices['led.stala'] + steps * prices['led.stopien'] : 0;
+  const assemblyCost = includeAssembly ? prices['montaz.stala'] + steps * prices['montaz.stopien'] : 0;
+  const transportCost = includeAssembly ? km * 2 * prices['dojazd.km'] : 0;
 
-  const assemblyCost = params.includeAssembly ? prices['montaz.stala'] + steps * prices['montaz.stopien'] : 0;
-  const transportCost = params.includeAssembly ? km * 2 * prices['dojazd.km'] : 0;
-
-  const baseCost = rawStructureCost + woodCost + balustradeCost + assemblyCost + transportCost;
+  const baseCost =
+    rawStructureCost + woodCost + balustradeCost + upperCost + ledCost + assemblyCost + transportCost;
   // bez marży cena to dokładnie suma: zaokrąglenie do 50 zł mogłoby zejść poniżej niej
   const netTotal =
     margin > 0 ? Math.round((baseCost * (1 + margin / 100)) / 50) * 50 : Math.round(baseCost);
   const profitNet = margin > 0 ? netTotal - baseCost : 0;
-  const grossTotal = Math.round(netTotal * (1 + params.vatRate / 100));
+
+  // pozycje dla klienta: marża rozłożona proporcjonalnie, montaż i dojazd w cenie konstrukcji
+  const factor = baseCost > 0 ? netTotal / baseCost : 1;
+  const unit = margin > 0 ? 10 : 1;
+  const client = (value) => Math.round((value * factor) / unit) * unit;
+  const perMeter = balustrade ? client(balustrade.stawka) : 0;
+  const split = {
+    wood: client(woodCost),
+    led: client(ledCost),
+    perMeter,
+    stairs: Math.round(meters * perMeter),
+    upper: Math.round(upperFrom * perMeter),
+    upperTo: Math.round(upperTo * perMeter),
+  };
+  split.structure = netTotal - split.wood - split.led - split.stairs - split.upper;
+
+  const netTotalTo = netTotal + split.upperTo - split.upper;
+  const gross = (net) => Math.round(net * (1 + vatRate / 100));
 
   return {
+    steps,
+    winders,
+    meters,
+    upperFrom,
+    upperTo,
+    structure,
+    wood,
+    balustrade,
+    coating,
+    led,
+    includeAssembly,
     rawStructureCost,
     woodCost,
     balustradeCost,
+    upperCost,
+    ledCost,
     assemblyCost,
     transportCost,
     baseCost,
     profitNet,
     netTotal,
-    grossTotal,
-    structureLabel: structure.label,
-    woodLabel: wood.label,
-    balustradeLabel: balustrade.label,
-    coatingLabel: coating.label,
+    netTotalTo,
+    grossTotal: gross(netTotal),
+    grossTotalTo: gross(netTotalTo),
+    split,
   };
 }
