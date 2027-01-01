@@ -5,6 +5,7 @@ import {
   STAGE_TABS,
   canCreateOrder,
   canDeleteOrder,
+  canSetPrice,
   isOrderIncomplete,
   computeSixWeekClock,
   formatIsoWeek,
@@ -55,6 +56,7 @@ export function OrdersBoardView({
   });
 
   const canAdd = canCreateOrder(role);
+  const canPrice = canSetPrice(role);
 
   const tabCounts = useMemo(() => {
     const counts = {};
@@ -326,14 +328,20 @@ export function OrdersBoardView({
               placeholder="Wstępne informacje i uwagi"
               className="rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
             />
-            <input
-              type="number"
-              min="0"
-              value={draft.quote_amount_net}
-              onChange={(e) => setDraft({ ...draft, quote_amount_net: e.target.value })}
-              placeholder="Kwota netto (PLN)"
-              className="rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
-            />
+            {canPrice ? (
+              <input
+                type="number"
+                min="0"
+                value={draft.quote_amount_net}
+                onChange={(e) => setDraft({ ...draft, quote_amount_net: e.target.value })}
+                placeholder="Kwota netto (PLN)"
+                className="rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
+              />
+            ) : (
+              <p className="self-center text-xs text-zinc-500">
+                Kwotę netto wpisują wspólnicy i administrator. Wycenę policzysz w Kalkulatorze.
+              </p>
+            )}
           </div>
 
           <div className="flex justify-end gap-2">

@@ -4,7 +4,7 @@ import {
   ROLES,
   ROLE_LABELS,
   canManageUsers,
-  canSetMargin,
+  canSetPrice,
   canViewFinance,
   canEditStage,
   computeSixWeekClock,
@@ -487,7 +487,11 @@ export default function App() {
   }
 
   async function handleSaveOrderStage(orderId, stageKey, prevOrder, nextForm) {
-    const fields = STAGE_FIELDS[stageKey] || [];
+    // Kwotę zapisują tylko ci, którzy mogą ją zmieniać: biuro nie nadpisze jej nawet starą
+    // wartością z formularza. Kto nie edytuje etapu (wspólnik w Wycenie), zapisuje samą kwotę.
+    let fields = STAGE_FIELDS[stageKey] || [];
+    if (!canSetPrice(currentRole)) fields = fields.filter((f) => f !== 'quote_amount_net');
+    else if (!canEditStage(currentRole, stageKey)) fields = fields.filter((f) => f === 'quote_amount_net');
     const patch = {};
     const auditRows = [];
     for (const field of fields) {
@@ -772,7 +776,7 @@ export default function App() {
 
        {topTab === 'kalkulator' && (
           <StairCalculatorView
-            canSetMargin={canSetMargin(currentRole)}
+            canSetMargin={canSetPrice(currentRole)}
             onSendToOrders={handleCreateFromCalculator}
           />
         )}

@@ -113,8 +113,8 @@ export function canDeleteFile(role) {
   return [ROLES.ADMIN, ROLES.BIURO].includes(normalizeRole(role));
 }
 
-// marżę w kalkulatorze ustawiają tylko wspólnicy i administrator
-export function canSetMargin(role) {
+// kwotę netto i marżę ustalają tylko wspólnicy i administrator, biuro trzyma się cennika
+export function canSetPrice(role) {
   return [ROLES.ADMIN, ROLES.WLASCICIEL, ROLES.WSPOLNIK].includes(normalizeRole(role));
 }
 
@@ -178,7 +178,7 @@ export function getStageEditorHint(stageKey, subTrack = null) {
   }
 
   const hints = {
-    wycena: 'Dodawanie i akceptacja: wszyscy · Edycja etapu: Biuro, Administrator',
+    wycena: 'Dodawanie i akceptacja: wszyscy · Edycja etapu: Biuro, Administrator · Kwota netto: Wspólnicy, Administrator',
     oczekuje_na_akceptacje: 'Akceptacja wyceny: wszyscy · Edycja: Biuro, Administrator',
     pomiary: 'Edycja: Właściciel, Wspólnik, Administrator',
     projektowanie: 'Akceptacja projektu i zegar 6 tyg.: Właściciel, Wspólnik, Administrator',

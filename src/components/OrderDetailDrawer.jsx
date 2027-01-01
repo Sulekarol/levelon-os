@@ -11,6 +11,7 @@ import {
   canDeleteComment,
   canEditProductionTrack,
   canEditStage,
+  canSetPrice,
   computeSixWeekClock,
   isOrderDone,
   stageLabel,
@@ -185,6 +186,7 @@ export function OrderDetailDrawer({
   const clock = computeSixWeekClock(form);
   const installWeek = form.installation_week || formatIsoWeek(form.installation_date);
   const canEditSelectedStage = canEditStage(normalizedRole, selectedStage);
+  const canEditPrice = canSetPrice(normalizedRole);
   const canEditSchedule =
     normalizedRole === ROLES.ADMIN ||
     normalizedRole === ROLES.WLASCICIEL ||
@@ -479,7 +481,7 @@ export function OrderDetailDrawer({
           {/* 1. Wycena */}
           {selectedStage === 'wycena' && (
             <form onSubmit={handleSaveStageForm} className="space-y-4">
-              <PermissionBadge editable={canEditSelectedStage} hint={getStageEditorHint('wycena')} />
+              <PermissionBadge editable={canEditSelectedStage || canEditPrice} hint={getStageEditorHint('wycena')} />
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
                 <InputField
                   label="Klient"
@@ -533,7 +535,7 @@ export function OrderDetailDrawer({
                   label="Kwota wyceny netto (PLN)"
                   type="number"
                   value={form.quote_amount_net ?? ''}
-                  disabled={!canEditSelectedStage}
+                  disabled={!canEditPrice}
                   onChange={(v) => {
                     setForm({ ...form, quote_amount_net: v });
                     setDirty(true);
@@ -542,7 +544,7 @@ export function OrderDetailDrawer({
                 <InputField
                   label="Planowany tydzień montażu (np. 2027-W12)"
                   value={form.installation_week || ''}
-                  disabled={!canEditInstallSchedule}
+                  disabled={!canEditInstallSchedule || !canEditSelectedStage}
                   onChange={(v) => {
                     setForm({ ...form, installation_week: v });
                     setDirty(true);
@@ -569,12 +571,12 @@ export function OrderDetailDrawer({
                   setDirty(true);
                 }}
               />
-              {canEditSelectedStage && (
+              {(canEditSelectedStage || canEditPrice) && (
                 <button
                   type="submit"
                   className="rounded-lg bg-brand-500 text-zinc-950 font-semibold px-4 py-2 text-sm"
                 >
-                  Zapisz etap Wycena
+                  {canEditSelectedStage ? 'Zapisz etap Wycena' : 'Zapisz kwotę'}
                 </button>
               )}
             </form>
