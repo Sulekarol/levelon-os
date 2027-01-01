@@ -19,6 +19,7 @@ import { OrderDetailDrawer } from './components/OrderDetailDrawer';
 import { StairCalculatorView } from './components/StairCalculatorView';
 import { FinanceView } from './components/FinanceView';
 import { BackupCard } from './components/BackupCard';
+import { ChangePassword } from './components/ChangePassword';
 import { shrinkImage } from './lib/images';
 
 // Podmień te dwa komponenty na swoje z wcześniejszego App.jsx (np. DashboardView, StairCalculatorView)
@@ -695,11 +696,11 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col">
-      <header className="sticky top-0 z-30 border-b border-zinc-800 bg-zinc-950/95 backdrop-blur px-3 sm:px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <header className="sticky top-0 z-30 border-b border-zinc-800 bg-zinc-950/95 backdrop-blur px-3 sm:px-4 py-3 flex flex-wrap items-center justify-between gap-x-2 gap-y-3 sm:gap-3">
         <div className="flex items-center gap-2 sm:gap-3">
           <img src="/favicon.svg" alt="" className="h-8 w-8 rounded-md" />
-          <span className="font-black tracking-wider text-brand-500 text-base sm:text-lg">LEVELON OS</span>
-          <span className="text-xs px-2 py-0.5 rounded bg-zinc-900 border border-zinc-800 text-zinc-300">
+          <span className="font-black sm:tracking-wider text-brand-500 text-sm sm:text-lg">LEVELON OS</span>
+          <span className="text-xs px-1.5 sm:px-2 py-0.5 rounded bg-zinc-900 border border-zinc-800 text-zinc-300">
             {ROLE_LABELS[currentRole] || currentRole}
           </span>
         </div>
@@ -729,12 +730,13 @@ export default function App() {
           ))}
         </nav>
 
-        <div className="flex items-center gap-2 text-xs">
+        <div className="flex items-center gap-1.5 sm:gap-2 text-xs">
           <span className="hidden md:inline text-zinc-400">{session.user.email}</span>
+          <ChangePassword email={session.user.email} onChanged={() => showToast('Hasło zmienione.')} />
           <button
             type="button"
             onClick={handleLogout}
-            className="rounded-lg border border-zinc-800 px-2.5 py-1.5 text-zinc-300 hover:bg-zinc-900"
+            className="rounded-lg border border-zinc-800 px-2 sm:px-2.5 py-1.5 text-zinc-300 hover:bg-zinc-900"
           >
             Wyloguj
           </button>
