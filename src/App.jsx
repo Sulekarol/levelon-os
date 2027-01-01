@@ -577,6 +577,8 @@ export default function App() {
     });
     if (dbErr) return showToast(`Błąd zapisu wersji: ${dbErr.message}`);
     await loadOrderDetails(orderId);
+    showToast(`Dodano wersję projektu v${versionNo}.`);
+    return true;
   }
 
   async function handleApproveProjectVersion(orderId) {

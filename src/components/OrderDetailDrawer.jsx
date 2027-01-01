@@ -80,7 +80,7 @@ export function OrderDetailDrawer({
   const [scheduleModal, setScheduleModal] = useState(null); // null | { type: 'target_6w_deadline' | 'installation_date', value: string, reason: string }
 
   // Wersje projektu
-  const [versionFile, setVersionFile] = useState(null);
+  const [addingVersion, setAddingVersion] = useState(false);
   const [versionNotes, setVersionNotes] = useState('');
 
   // Materiały
@@ -241,15 +241,18 @@ export function OrderDetailDrawer({
     setFeedback('Zapisano nowy termin i wpis w rejestrze zmian terminów.');
   }
 
-  async function handleVersionSubmit(e) {
-    e.preventDefault();
-    if (!versionFile) return;
+  // wybór pliku od razu dodaje wersję — osobny przycisk bez pliku nic nie robił
+  async function handleVersionPicked(e) {
+    const input = e.target;
+    const file = input.files?.[0];
+    if (!file) return;
     const nextVersion =
       projectVersions.reduce((max, v) => Math.max(max, Number(v.version_no || 0)), 0) + 1;
-    await onUploadProjectVersion(order.id, nextVersion, versionFile, versionNotes.trim());
-    setVersionFile(null);
-    setVersionNotes('');
-    setFeedback(`Dodano wersję projektu v${nextVersion}.`);
+    setAddingVersion(true);
+    const added = await onUploadProjectVersion(order.id, nextVersion, file, versionNotes.trim());
+    setAddingVersion(false);
+    if (added) setVersionNotes('');
+    input.value = '';
   }
 
   async function handleMaterialSubmit(e) {
@@ -683,28 +686,23 @@ export function OrderDetailDrawer({
               </div>
 
               {canEditSelectedStage && (
-                <form
-                  onSubmit={handleVersionSubmit}
-                  className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-3 flex flex-col sm:flex-row gap-2 sm:items-center"
-                >
-                  <input
-                    type="file"
-                    onChange={(e) => setVersionFile(e.target.files?.[0] || null)}
-                    className="text-xs text-zinc-300"
-                  />
+                <div className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-3 flex flex-col sm:flex-row gap-2 sm:items-center">
                   <input
                     value={versionNotes}
                     onChange={(e) => setVersionNotes(e.target.value)}
-                    placeholder="Uwagi do nowej wersji projektu..."
-                    className="flex-1 rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-1.5 text-xs text-zinc-100"
+                    placeholder="Uwagi do nowej wersji (opcjonalnie)"
+                    className="sm:flex-1 rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs text-zinc-100"
                   />
-                  <button
-                    type="submit"
-                    className="rounded-lg bg-brand-500 text-zinc-950 font-semibold px-3 py-1.5 text-xs"
-                  >
-                    + Dodaj wersję
-                  </button>
-                </form>
+                  <label className="text-center rounded-lg bg-brand-500 hover:bg-brand-600 text-zinc-950 font-semibold px-3 py-2.5 text-xs cursor-pointer">
+                    {addingVersion ? 'Wysyłam…' : '+ Dodaj wersję (wybierz plik)'}
+                    <input
+                      type="file"
+                      disabled={addingVersion}
+                      onChange={handleVersionPicked}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
               )}
 
               <div className="divide-y divide-zinc-800 rounded-xl border border-zinc-800 bg-zinc-900/40">
