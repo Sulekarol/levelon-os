@@ -160,7 +160,8 @@ export async function buildBackup(supabase, onProgress = () => {}) {
 
   const storage = supabase.storage.from(BUCKET);
   onProgress('Szukam zdjęć i plików…');
-  const paths = await listFiles(storage);
+  // miniaturek nie pakujemy — to tylko pomniejszone kopie zdjęć
+  const paths = (await listFiles(storage)).filter((p) => !p.includes('/thumbs/'));
   const orderNumbers = new Map(data.zamowienia.map((o) => [o.id, o.order_number]));
   const used = new Set();
   const failed = [];

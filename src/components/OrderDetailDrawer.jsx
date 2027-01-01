@@ -22,6 +22,8 @@ import {
   PLACEHOLDER_CLIENT,
   ROLES,
 } from '../lib/workflow';
+import { useThumbUrls } from '../lib/useThumbUrls';
+import { FileThumb } from './FileThumb';
 
 function PermissionBadge({ editable, hint }) {
   return (
@@ -157,6 +159,11 @@ export function OrderDetailDrawer({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [orderId]);
+
+  const thumbs = useThumbUrls([
+    ...files.map((f) => f.path),
+    ...projectVersions.map((v) => v.storage_path),
+  ]);
 
   async function handleFilesPicked(e) {
     const input = e.target;
@@ -462,9 +469,10 @@ export function OrderDetailDrawer({
                 <button
                   type="button"
                   onClick={() => onOpenProjectFile(f.path)}
-                  className="flex-1 min-w-0 flex items-center justify-between gap-3 px-3 py-2.5 text-left"
+                  className="flex-1 min-w-0 flex items-center gap-3 p-2 text-left"
                 >
-                  <span className="break-all">{f.name}</span>
+                  <FileThumb name={f.name} url={thumbs[f.path]} />
+                  <span className="flex-1 min-w-0 break-all">{f.name}</span>
                   <span className="text-brand-400 shrink-0">Otwórz</span>
                 </button>
                 {canDeleteFile(role) && (
@@ -685,50 +693,54 @@ export function OrderDetailDrawer({
                 )}
               </div>
 
-              {canEditSelectedStage && (
-                <div className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-3 flex flex-col sm:flex-row gap-2 sm:items-center">
-                  <input
-                    value={versionNotes}
-                    onChange={(e) => setVersionNotes(e.target.value)}
-                    placeholder="Uwagi do nowej wersji (opcjonalnie)"
-                    className="sm:flex-1 rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs text-zinc-100"
-                  />
-                  <label className="text-center rounded-lg bg-brand-500 hover:bg-brand-600 text-zinc-950 font-semibold px-3 py-2.5 text-xs cursor-pointer">
-                    {addingVersion ? 'Wysyłam…' : '+ Dodaj wersję (wybierz plik)'}
+              <section className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-4 space-y-2">
+                <h3 className="text-sm font-bold text-zinc-100">
+                  Pliki projektu ({projectVersions.length})
+                </h3>
+                {canEditSelectedStage && (
+                  <div className="flex flex-col sm:flex-row gap-2 sm:items-center">
                     <input
-                      type="file"
-                      disabled={addingVersion}
-                      onChange={handleVersionPicked}
-                      className="hidden"
+                      value={versionNotes}
+                      onChange={(e) => setVersionNotes(e.target.value)}
+                      placeholder="Uwagi do pliku (opcjonalnie)"
+                      className="sm:flex-1 rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs text-zinc-100"
                     />
-                  </label>
-                </div>
-              )}
-
-              <div className="divide-y divide-zinc-800 rounded-xl border border-zinc-800 bg-zinc-900/40">
-                {projectVersions.map((v) => (
-                  <div key={v.id} className="p-3 text-xs flex flex-wrap justify-between gap-2">
-                    <div>
-                      <span className="font-mono text-brand-400 font-bold">v{v.version_no}</span>{' '}
-                      <span className="text-zinc-100 font-medium">{v.file_name}</span>
-                      <div className="text-zinc-400 mt-0.5">{v.notes || 'Brak uwag'}</div>
-                    </div>
-                    <div className="flex items-center gap-3 text-zinc-500">
-                      <span>{String(v.created_at || '').slice(0, 16).replace('T', ' ')}</span>
-                      <button
-                        type="button"
-                        onClick={() => onOpenProjectFile(v.storage_path)}
-                        className="rounded-lg border border-zinc-700 px-3 py-1.5 text-brand-400"
-                      >
-                        Otwórz
-                      </button>
-                    </div>
+                    <label className="text-center rounded-lg bg-brand-500 hover:bg-brand-600 text-zinc-950 font-semibold px-3 py-2.5 text-xs cursor-pointer">
+                      {addingVersion ? 'Wysyłam…' : '+ Dodaj plik projektu'}
+                      <input
+                        type="file"
+                        disabled={addingVersion}
+                        onChange={handleVersionPicked}
+                        className="hidden"
+                      />
+                    </label>
                   </div>
+                )}
+                {projectVersions.map((v) => (
+                  <button
+                    key={v.id}
+                    type="button"
+                    onClick={() => onOpenProjectFile(v.storage_path)}
+                    className="w-full flex items-center gap-3 rounded-lg border border-zinc-800 p-2 text-left text-xs"
+                  >
+                    <FileThumb name={v.file_name} url={thumbs[v.storage_path]} />
+                    <span className="flex-1 min-w-0">
+                      <span className="block break-all">
+                        <span className="font-mono text-brand-400 font-bold">v{v.version_no}</span>{' '}
+                        <span className="text-zinc-100 font-medium">{v.file_name}</span>
+                      </span>
+                      <span className="block text-zinc-400 mt-0.5">{v.notes || 'Brak uwag'}</span>
+                      <span className="block text-zinc-500 mt-0.5">
+                        {String(v.created_at || '').slice(0, 16).replace('T', ' ')}
+                      </span>
+                    </span>
+                    <span className="shrink-0 text-brand-400">Otwórz</span>
+                  </button>
                 ))}
                 {projectVersions.length === 0 && (
-                  <div className="p-4 text-xs text-zinc-500">Brak wgranych wersji projektu.</div>
+                  <div className="text-xs text-zinc-500">Brak plików projektu.</div>
                 )}
-              </div>
+              </section>
             </div>
           )}
 

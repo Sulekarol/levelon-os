@@ -20,7 +20,16 @@ import { StairCalculatorView } from './components/StairCalculatorView';
 import { FinanceView } from './components/FinanceView';
 import { BackupCard } from './components/BackupCard';
 import { ChangePassword } from './components/ChangePassword';
-import { shrinkImage } from './lib/images';
+import { makeThumbnail, shrinkImage, thumbPath } from './lib/images';
+
+// Miniaturka jest dodatkiem: gdy się nie uda, plik i tak jest zapisany.
+async function uploadThumbnail(storagePath, file) {
+  const thumb = await makeThumbnail(file);
+  if (!thumb) return;
+  await supabase.storage
+    .from('levelon-media')
+    .upload(thumbPath(storagePath), thumb, { contentType: 'image/jpeg' });
+}
 
 // Podmień te dwa komponenty na swoje z wcześniejszego App.jsx (np. DashboardView, StairCalculatorView)
 function DashboardFallback({ orders, tracksByOrderId, onOpenOrder, onGoToCalculator }) {
@@ -456,7 +465,9 @@ export default function App() {
 
   async function handleDeleteFile(storagePath, name) {
     if (!window.confirm(`Usunąć plik „${name}”? Tego nie da się cofnąć.`)) return false;
-    const { data, error } = await supabase.storage.from('levelon-media').remove([storagePath]);
+    const { data, error } = await supabase.storage
+      .from('levelon-media')
+      .remove([storagePath, thumbPath(storagePath)]);
     if (error || !data?.length) {
       showToast(error ? `Błąd usuwania: ${error.message}` : 'Nie usunięto — baza nie daje takiego uprawnienia.');
       return false;
@@ -479,10 +490,10 @@ export default function App() {
         .normalize('NFD')
         .replace(/[\u0300-\u036f]/g, '')
         .replace(/[^a-zA-Z0-9._-]/g, '_');
-      const { error } = await supabase.storage
-        .from('levelon-media')
-        .upload(`${orderId}/files/${Date.now() + i}_${safeName}`, file);
+      const storagePath = `${orderId}/files/${Date.now() + i}_${safeName}`;
+      const { error } = await supabase.storage.from('levelon-media').upload(storagePath, file);
       if (error) return showToast(`Nie dodano ${original.name}: ${error.message}`);
+      await uploadThumbnail(storagePath, file);
     }
     const mb = (bytes) => (bytes / 1024 / 1024).toFixed(1).replace('.', ',');
     showToast(after < before * 0.8 ? `Dodano. Zdjęcia zmniejszone: ${mb(before)} → ${mb(after)} MB.` : 'Dodano pliki.');
@@ -575,9 +586,10 @@ export default function App() {
       notes: notes || null,
       created_by: session.user.id,
     });
-    if (dbErr) return showToast(`Błąd zapisu wersji: ${dbErr.message}`);
+    if (dbErr) return showToast(`Błąd zapisu pliku: ${dbErr.message}`);
+    await uploadThumbnail(storagePath, file);
     await loadOrderDetails(orderId);
-    showToast(`Dodano wersję projektu v${versionNo}.`);
+    showToast(`Dodano plik projektu (v${versionNo}).`);
     return true;
   }
 
