@@ -11,9 +11,7 @@ import { buildQuoteMessage } from '../lib/quoteMessage';
 import { PriceListView } from './PriceListView';
 import { QuoteMessage } from './QuoteMessage';
 
-const DEFAULT_MARGIN_PCT = 0; // marżę dolicza się świadomie, ręcznie
-
-// cennik ustawiony przez wspólników, pobierany przy każdym wejściu w Kalkulator
+// cennik ustawiony przez administratora, pobierany przy każdym wejściu w Kalkulator
 function usePriceList() {
   const [version, setVersion] = useState(0);
   const [loaded, setLoaded] = useState({ version: -1, prices: DEFAULT_PRICES, types: groupTypes([]), error: '' });
@@ -43,7 +41,7 @@ function usePriceList() {
 const chosen = (list, id, kod) =>
   id === 'brak' ? null : list.find((t) => t.id === id) || list.find((t) => t.kod === kod) || list[0] || null;
 
-export function StairCalculatorView({ onSendToOrders, canSetPrice, onToast }) {
+export function StairCalculatorView({ onSendToOrders, canSetPrice, canEditPriceList, onToast }) {
   const { prices, types, status, reload } = usePriceList();
   const [editingPrices, setEditingPrices] = useState(false);
   const [sending, setSending] = useState(false);
@@ -59,9 +57,9 @@ export function StairCalculatorView({ onSendToOrders, canSetPrice, onToast }) {
   const [windersCount, setWindersCount] = useState(0); // stopnie zabiegowe
   const [includeAssembly, setIncludeAssembly] = useState(true);
   const [distanceKm, setDistanceKm] = useState(40);
-  const [ownMarginPct, setMarginPct] = useState(DEFAULT_MARGIN_PCT);
-  // bez uprawnienia wycena jest zawsze bez marży
-  const marginPct = canSetPrice ? ownMarginPct : DEFAULT_MARGIN_PCT;
+  // marża z Cennika obowiązuje wszystkich; kto ma prawo, może ją zmienić dla jednej wyceny
+  const [ownMarginPct, setMarginPct] = useState(null);
+  const marginPct = canSetPrice && ownMarginPct !== null ? ownMarginPct : prices['marza.domyslna'];
   const [vatRate, setVatRate] = useState(8); // 8% budownictwo mieszkaniowe / 23% standard
   const [notes, setNotes] = useState('');
 
@@ -128,8 +126,10 @@ export function StairCalculatorView({ onSendToOrders, canSetPrice, onToast }) {
         prices={prices}
         types={types}
         onClose={() => setEditingPrices(false)}
-        onSaved={() => {
+        onSaved={(changed) => {
           setEditingPrices(false);
+          // nowa domyślna marża zastępuje wpisaną wcześniej dla pojedynczej wyceny
+          if (changed.includes('marza.domyslna')) setMarginPct(null);
           reload();
           onToast('Zapisano cennik.');
         }}
@@ -153,7 +153,7 @@ export function StairCalculatorView({ onSendToOrders, canSetPrice, onToast }) {
             <span className="text-[11px] px-2 py-0.5 rounded bg-zinc-950 border border-zinc-800 text-zinc-400">
               Ceny orientacyjne netto
             </span>
-            {canSetPrice && (
+            {canEditPriceList && (
               <button
                 type="button"
                 onClick={() => setEditingPrices(true)}
@@ -324,7 +324,7 @@ export function StairCalculatorView({ onSendToOrders, canSetPrice, onToast }) {
             />
             <span>
               Oświetlenie LED
-              {ready && !ledAvailable && <span className="block text-zinc-500">Najpierw trzeba ustawić cenę w Cenniku.</span>}
+              {ready && !ledAvailable && <span className="block text-zinc-500">Cenę ustawia administrator w Cenniku.</span>}
             </span>
           </label>
 
@@ -351,9 +351,9 @@ export function StairCalculatorView({ onSendToOrders, canSetPrice, onToast }) {
               onChange={(e) => setMarginPct(e.target.value)}
               className="w-full rounded-lg border border-zinc-700 bg-zinc-950 disabled:opacity-40 px-3 py-2 text-zinc-100"
             />
-            {!canSetPrice && (
-              <span className="block text-zinc-500">Zmieniają ją wspólnicy i administrator.</span>
-            )}
+            <span className="block text-zinc-500">
+              {canSetPrice ? 'Zmiana tutaj dotyczy tylko tej wyceny.' : 'Ustawia ją administrator w Cenniku.'}
+            </span>
           </label>
         </div>
 

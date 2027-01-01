@@ -4,6 +4,7 @@ import {
   ROLES,
   ROLE_LABELS,
   canManageUsers,
+  canEditPriceList,
   canSetPrice,
   canViewFinance,
   canEditStage,
@@ -777,6 +778,7 @@ export default function App() {
        {topTab === 'kalkulator' && (
           <StairCalculatorView
             canSetPrice={canSetPrice(currentRole)}
+            canEditPriceList={canEditPriceList(currentRole)}
             onSendToOrders={handleCreateFromCalculator}
             onToast={showToast}
           />

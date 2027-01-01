@@ -1,5 +1,5 @@
 // Cennik kalkulatora i samo liczenie wyceny.
-// Wspólnicy ustawiają na ekranie „Cennik” rodzaje (tabela `rodzaje`) i pozostałe stawki
+// Administrator ustawia na ekranie „Cennik” rodzaje (tabela `rodzaje`), marżę i pozostałe stawki
 // (tabela `cennik`). Tu są tylko wartości startowe tych stawek i reguły liczenia.
 
 export const GROUPS = [
@@ -16,6 +16,12 @@ export const COATING_TYPES = [
 ];
 
 export const PRICE_GROUPS = [
+  {
+    title: 'Marża',
+    note: 'Od niej zaczyna każda nowa wycena u wszystkich użytkowników.',
+    top: true, // na samej górze Cennika
+    items: [{ key: 'marza.domyslna', label: 'Domyślna marża', unit: '%', value: 0 }],
+  },
   {
     title: 'Stopnie zabiegowe',
     items: [

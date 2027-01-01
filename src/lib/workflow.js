@@ -113,9 +113,14 @@ export function canDeleteFile(role) {
   return [ROLES.ADMIN, ROLES.BIURO].includes(normalizeRole(role));
 }
 
-// kwotę netto i marżę ustalają tylko wspólnicy i administrator, biuro trzyma się cennika
+// kwotę netto i marżę w pojedynczej wycenie zmieniają tylko wspólnicy i administrator
 export function canSetPrice(role) {
   return [ROLES.ADMIN, ROLES.WLASCICIEL, ROLES.WSPOLNIK].includes(normalizeRole(role));
+}
+
+// cennik (stawki, rodzaje, domyślną marżę) zmienia tylko administrator; tak samo w politykach RLS
+export function canEditPriceList(role) {
+  return normalizeRole(role) === ROLES.ADMIN;
 }
 
 // musi zgadzać się z politykami RLS tabeli `koszty`

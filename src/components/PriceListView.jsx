@@ -19,7 +19,7 @@ const values = (row) => ({
   kolejnosc: row.kolejnosc,
 });
 
-// edycja cennika; prawo zapisu mają tylko wspólnicy i administrator (pilnuje też baza)
+// edycja cennika; prawo zapisu ma tylko administrator (pilnuje też baza)
 export function PriceListView({ prices, types, onClose, onSaved }) {
   const [draft, setDraft] = useState(() =>
     Object.fromEntries(Object.entries(prices).map(([key, value]) => [key, toText(value)]))
@@ -118,8 +118,32 @@ export function PriceListView({ prices, types, onClose, onSaved }) {
       if (dbError) return fail(dbError);
     }
     setSaving(false);
-    onSaved();
+    onSaved(changedPrices);
   }
+
+  const priceSection = (group) => (
+    <section key={group.title} aria-label={group.title} className={CARD}>
+      <h3 className="text-sm font-bold text-brand-400">{group.title}</h3>
+      {group.note && <p className="text-xs text-zinc-500">{group.note}</p>}
+      <div className="mt-2 divide-y divide-zinc-800">
+        {group.items.map((item) => (
+          <label key={item.key} className="flex items-center justify-between gap-3 py-2 text-xs">
+            <span className="text-zinc-300">{item.label}</span>
+            <span className="flex shrink-0 items-center gap-2">
+              <input
+                type="text"
+                inputMode="decimal"
+                value={draft[item.key]}
+                onChange={(e) => setDraft({ ...draft, [item.key]: e.target.value })}
+                className={`${INPUT} h-10 w-20 text-right font-mono`}
+              />
+              <span className="w-16 text-zinc-500">{item.unit}</span>
+            </span>
+          </label>
+        ))}
+      </div>
+    </section>
+  );
 
   return (
     <form onSubmit={handleSave} noValidate className="max-w-2xl mx-auto space-y-4">
@@ -139,6 +163,8 @@ export function PriceListView({ prices, types, onClose, onSaved }) {
           Wróć
         </button>
       </div>
+
+      {PRICE_GROUPS.filter((group) => group.top).map(priceSection)}
 
       {GROUPS.map((group) => (
         <section key={group.key} aria-label={group.title} className={CARD}>
@@ -166,29 +192,7 @@ export function PriceListView({ prices, types, onClose, onSaved }) {
         </section>
       ))}
 
-      {PRICE_GROUPS.map((group) => (
-        <section key={group.title} aria-label={group.title} className={CARD}>
-          <h3 className="text-sm font-bold text-brand-400">{group.title}</h3>
-          {group.note && <p className="text-xs text-zinc-500">{group.note}</p>}
-          <div className="mt-2 divide-y divide-zinc-800">
-            {group.items.map((item) => (
-              <label key={item.key} className="flex items-center justify-between gap-3 py-2 text-xs">
-                <span className="text-zinc-300">{item.label}</span>
-                <span className="flex shrink-0 items-center gap-2">
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    value={draft[item.key]}
-                    onChange={(e) => setDraft({ ...draft, [item.key]: e.target.value })}
-                    className={`${INPUT} h-10 w-20 text-right font-mono`}
-                  />
-                  <span className="w-16 text-zinc-500">{item.unit}</span>
-                </span>
-              </label>
-            ))}
-          </div>
-        </section>
-      ))}
+      {PRICE_GROUPS.filter((group) => !group.top).map(priceSection)}
 
       <div className="sticky bottom-3 space-y-2">
         {error && (
