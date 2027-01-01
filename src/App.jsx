@@ -16,6 +16,8 @@ import { OrdersBoardView } from './components/OrdersBoardView';
 import { OrderDetailDrawer } from './components/OrderDetailDrawer';
 import { StairCalculatorView } from './components/StairCalculatorView';
 import { FinanceView } from './components/FinanceView';
+import { BackupCard } from './components/BackupCard';
+import { shrinkImage } from './lib/images';
 
 // Podmień te dwa komponenty na swoje z wcześniejszego App.jsx (np. DashboardView, StairCalculatorView)
 function DashboardFallback({ orders, tracksByOrderId, onOpenOrder, onGoToCalculator }) {
@@ -438,7 +440,7 @@ export default function App() {
   async function handleListFiles(orderId) {
     const { data, error } = await supabase.storage
       .from('levelon-media')
-      .list(`${orderId}/files`, { sortBy: { column: 'created_at', order: 'desc' } });
+      .list(`${orderId}/files`, { limit: 1000, sortBy: { column: 'created_at', order: 'desc' } });
     if (error) {
       showToast(`Błąd listy plików: ${error.message}`);
       return [];
@@ -449,8 +451,24 @@ export default function App() {
     }));
   }
 
+  async function handleDeleteFile(storagePath, name) {
+    if (!window.confirm(`Usunąć plik „${name}”? Tego nie da się cofnąć.`)) return false;
+    const { data, error } = await supabase.storage.from('levelon-media').remove([storagePath]);
+    if (error || !data?.length) {
+      showToast(error ? `Błąd usuwania: ${error.message}` : 'Nie usunięto — baza nie daje takiego uprawnienia.');
+      return false;
+    }
+    showToast('Usunięto plik.');
+    return true;
+  }
+
   async function handleUploadFiles(orderId, files) {
-    for (const [i, file] of files.entries()) {
+    let before = 0;
+    let after = 0;
+    for (const [i, original] of files.entries()) {
+      const file = await shrinkImage(original);
+      before += original.size;
+      after += file.size;
       // Storage nie przyjmuje polskich znaków w nazwie
       const safeName = file.name
         .replace(/ł/g, 'l')
@@ -461,9 +479,10 @@ export default function App() {
       const { error } = await supabase.storage
         .from('levelon-media')
         .upload(`${orderId}/files/${Date.now() + i}_${safeName}`, file);
-      if (error) return showToast(`Nie dodano ${file.name}: ${error.message}`);
+      if (error) return showToast(`Nie dodano ${original.name}: ${error.message}`);
     }
-    showToast('Dodano pliki.');
+    const mb = (bytes) => (bytes / 1024 / 1024).toFixed(1).replace('.', ',');
+    showToast(after < before * 0.8 ? `Dodano. Zdjęcia zmniejszone: ${mb(before)} → ${mb(after)} MB.` : 'Dodano pliki.');
   }
 
   async function handleSaveOrderStage(orderId, stageKey, prevOrder, nextForm) {
@@ -724,15 +743,18 @@ export default function App() {
 
       <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6">
         {topTab === 'pulpit' && (
-          <DashboardFallback
-            orders={orders}
-            tracksByOrderId={tracksByOrderId}
-            onOpenOrder={(orderId) => {
-              setTopTab('zamowienia');
-              setActiveOrderId(orderId);
-            }}
-            onGoToCalculator={() => setTopTab('kalkulator')}
-          />
+          <div className="space-y-5">
+            <DashboardFallback
+              orders={orders}
+              tracksByOrderId={tracksByOrderId}
+              onOpenOrder={(orderId) => {
+                setTopTab('zamowienia');
+                setActiveOrderId(orderId);
+              }}
+              onGoToCalculator={() => setTopTab('kalkulator')}
+            />
+            {canViewFinance(currentRole) && <BackupCard />}
+          </div>
         )}
 
         {topTab === 'zamowienia' && (
@@ -829,6 +851,7 @@ export default function App() {
         onDeleteOrder={handleDeleteOrder}
         onListFiles={handleListFiles}
         onUploadFiles={handleUploadFiles}
+        onDeleteFile={handleDeleteFile}
       />
     </div>
   );

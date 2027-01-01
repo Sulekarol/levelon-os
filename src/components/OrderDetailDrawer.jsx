@@ -6,6 +6,7 @@ import {
   PRODUCTION_TRACKS,
   canAcceptQuote,
   canAddComment,
+  canDeleteFile,
   canDeleteOrder,
   canDeleteComment,
   canEditProductionTrack,
@@ -66,6 +67,7 @@ export function OrderDetailDrawer({
   onDeleteOrder,
   onListFiles,
   onUploadFiles,
+  onDeleteFile,
 }) {
   const normalizedRole = normalizeRole(role);
   const [selectedStage, setSelectedStage] = useState('wycena');
@@ -164,6 +166,10 @@ export function OrderDetailDrawer({
     setFiles(await onListFiles(order.id));
     setUploading(false);
     input.value = '';
+  }
+
+  async function handleDeleteFile(file) {
+    if (await onDeleteFile(file.path, file.name)) setFiles(await onListFiles(order.id));
   }
 
   if (!order) return null;
@@ -447,15 +453,26 @@ export function OrderDetailDrawer({
               />
             </label>
             {files.map((f) => (
-              <button
-                key={f.path}
-                type="button"
-                onClick={() => onOpenProjectFile(f.path)}
-                className="w-full flex justify-between gap-3 rounded-lg border border-zinc-800 px-3 py-2 text-left text-xs text-zinc-200"
-              >
-                <span className="break-all">{f.name}</span>
-                <span className="text-brand-400 shrink-0">Otwórz</span>
-              </button>
+              <div key={f.path} className="flex rounded-lg border border-zinc-800 text-xs text-zinc-200">
+                <button
+                  type="button"
+                  onClick={() => onOpenProjectFile(f.path)}
+                  className="flex-1 min-w-0 flex items-center justify-between gap-3 px-3 py-2.5 text-left"
+                >
+                  <span className="break-all">{f.name}</span>
+                  <span className="text-brand-400 shrink-0">Otwórz</span>
+                </button>
+                {canDeleteFile(role) && (
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteFile(f)}
+                    aria-label={`Usuń ${f.name}`}
+                    className="shrink-0 border-l border-zinc-800 px-3 py-2.5 text-red-300"
+                  >
+                    Usuń
+                  </button>
+                )}
+              </div>
             ))}
           </section>
 
