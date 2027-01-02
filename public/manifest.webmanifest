@@ -1,6 +1,6 @@
 {
-  "name": "LEVELON OS",
-  "short_name": "LEVELON",
+  "name": "LEVELON-OS",
+  "short_name": "LEVELON-OS",
   "lang": "pl",
   "start_url": "/",
   "display": "standalone",
